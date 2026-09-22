@@ -38,5 +38,45 @@
     "source": "GitHub appapk",
     "url": "https://raw.githubusercontent.com/meomeo2099/appapk/main/apks/sunray-latest.apk",
     "note": "Bản Sunray mới nhất trong kho appapk."
+  },
+  {
+    "id": "google-chrome",
+    "name": "Google Chrome",
+    "category": "Trình duyệt",
+    "source": "GitHub Releases",
+    "url": "https://github.com/meomeo2099/appapk/releases/download/apk-files/google-chrome.apk",
+    "note": "Google Chrome từ release APK Downloads."
+  },
+  {
+    "id": "google-files",
+    "name": "Google Files",
+    "category": "Quản lý tệp",
+    "source": "GitHub Releases",
+    "url": "https://github.com/meomeo2099/appapk/releases/download/apk-files/google-files.apk",
+    "note": "Google Files từ release APK Downloads."
+  },
+  {
+    "id": "microg-vanced",
+    "name": "MicroG Vanced",
+    "category": "YouTube",
+    "source": "GitHub Releases",
+    "url": "https://github.com/meomeo2099/appapk/releases/download/apk-files/Microg.Vanced.apk",
+    "note": "MicroG dùng kèm YouTube Vanced."
+  },
+  {
+    "id": "youtube-goc",
+    "name": "YouTube gốc",
+    "category": "YouTube",
+    "source": "GitHub Releases",
+    "url": "https://github.com/meomeo2099/appapk/releases/download/apk-files/Youtube-goc.apk",
+    "note": "YouTube bản gốc từ release APK Downloads."
+  },
+  {
+    "id": "youtube-vanced",
+    "name": "YouTube Vanced",
+    "category": "YouTube",
+    "source": "GitHub Releases",
+    "url": "https://github.com/meomeo2099/appapk/releases/download/apk-files/Youtube.Vanced.apk",
+    "note": "YouTube Vanced từ release APK Downloads."
   }
 ]
