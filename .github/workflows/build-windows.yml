@@ -53,7 +53,7 @@ jobs:
             'id="sidebarLog"',
             'function clearActivityLog()',
             'xhr.upload.onprogress',
-            'adb install -r',
+            'ADB (install -r)',
             'Thời gian: upload'
           )
           foreach ($needle in $required) {
