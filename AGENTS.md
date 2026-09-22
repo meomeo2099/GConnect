@@ -1,31 +1,41 @@
-# AGENTS.md — GConnect Development & Recovery Rules
+# AGENTS.md — Quy tắc phát triển và khôi phục GConnect
 
-This file defines the mandatory workflow for any agent or developer changing GConnect.
+Tệp này quy định quy trình bắt buộc dành cho mọi AI agent hoặc lập trình viên khi chỉnh sửa GConnect.
 
-## 1. Primary goal
+## 1. Mục tiêu chính
 
-Keep every working version recoverable. Never make a large update directly on top of the only known-good version without first recording the current state in Git.
+Luôn đảm bảo mọi phiên bản đang hoạt động đều có thể khôi phục lại.
 
-## 2. Repository structure
+Không được thực hiện một bản cập nhật lớn trực tiếp lên phiên bản ổn định duy nhất mà chưa lưu trạng thái hiện tại vào Git trước.
 
-- `server.js` — local Node.js/Express backend on port `8341`.
-- `public/index.html` — production web UI served by `GConnect.exe` / backend.
-- `design/` — UI prototypes that are not yet the production UI.
-- `apks/` — local APK library. APK binaries are not committed.
-- `uploads/` — temporary uploads. Contents are not committed.
-- `package.json`, `package-lock.json` — Node.js dependencies.
+## 2. Cấu trúc repository
 
-Do not commit `node_modules/`, `GConnect.exe`, `adb.exe`, Android platform DLLs, temporary APK/XAPK files, or uploads.
+- `server.js` — backend Node.js/Express chạy cục bộ trên cổng `8341`.
+- `public/index.html` — giao diện chính thức đang được `GConnect.exe` / backend phục vụ.
+- `design/` — các bản giao diện thử nghiệm, chưa mặc định là bản chính thức.
+- `apks/` — kho APK cục bộ. Không commit các file APK lên Git.
+- `uploads/` — thư mục upload tạm. Không commit nội dung thư mục này.
+- `package.json`, `package-lock.json` — thông tin dependency Node.js.
 
-## 3. Before changing anything
+Không commit các mục sau:
 
-1. Check the current branch and status.
-2. Pull the latest `main`.
-3. Confirm the current version works before modifying it.
-4. Create a safety commit if there are uncommitted changes.
-5. Create a feature/fix branch for non-trivial work when practical.
+- `node_modules/`
+- `GConnect.exe`
+- `adb.exe`
+- các DLL của Android Platform Tools
+- file APK/XAPK tạm
+- file upload tạm
+- file chứa mật khẩu, token hoặc khóa bí mật
 
-Recommended commands:
+## 3. Trước khi sửa bất kỳ thứ gì
+
+1. Kiểm tra branch hiện tại và trạng thái Git.
+2. Lấy phiên bản mới nhất của `main`.
+3. Xác nhận phiên bản hiện tại đang hoạt động bình thường trước khi sửa.
+4. Nếu đang có thay đổi chưa commit, phải tạo một commit an toàn trước.
+5. Với thay đổi lớn, nên tạo branch riêng dạng `feature/` hoặc `fix/`.
+
+Lệnh khuyến nghị:
 
 ```bash
 git checkout main
@@ -33,54 +43,56 @@ git pull origin main
 git status
 ```
 
-For a new feature:
+Khi thêm tính năng mới:
 
 ```bash
-git checkout -b feature/<short-name>
+git checkout -b feature/<ten-ngan-gon>
 ```
 
-For a fix:
+Khi sửa lỗi:
 
 ```bash
-git checkout -b fix/<short-name>
+git checkout -b fix/<ten-ngan-gon>
 ```
 
-## 4. Commit rules
+## 4. Quy tắc commit
 
-Commit small, logical changes. Do not mix unrelated changes in one commit.
+Mỗi commit chỉ nên chứa một nhóm thay đổi có liên quan.
 
-Use prefixes:
+Không gộp nhiều thay đổi không liên quan vào cùng một commit.
 
-- `feat:` new feature
-- `fix:` bug fix
-- `ui:` interface-only change
-- `security:` security hardening
-- `refactor:` internal restructuring
-- `build:` packaging/build changes
-- `docs:` documentation only
-- `chore:` maintenance
-- `backup:` explicit known-good safety snapshot
+Tiền tố commit nên dùng:
 
-Examples:
+- `feat:` thêm tính năng mới
+- `fix:` sửa lỗi
+- `ui:` chỉ thay đổi giao diện
+- `security:` tăng cường bảo mật
+- `refactor:` thay đổi cấu trúc code nhưng không đổi chức năng chính
+- `build:` thay đổi cách build/đóng gói
+- `docs:` chỉ thay đổi tài liệu
+- `chore:` bảo trì hoặc thay đổi nhỏ
+- `backup:` tạo mốc an toàn của phiên bản đang hoạt động tốt
+
+Ví dụ:
 
 ```text
-feat: add wifi adb device selector
-ui: enlarge donation qr and simplify app library cards
-fix: correct apk install success message
-backup: stable before screen-control integration
+feat: thêm bộ chọn thiết bị adb wifi
+ui: tăng kích thước qr ủng hộ và đơn giản hóa kho ứng dụng
+fix: sửa thông báo cài apk thành công
+backup: bản ổn định trước khi tích hợp điều khiển màn hình
 ```
 
-## 5. Known-good versions
+## 5. Phiên bản ổn định đã kiểm tra
 
-Before a major update, preserve the current good state.
+Trước khi thực hiện một thay đổi lớn, phải giữ lại trạng thái đang hoạt động tốt.
 
-Preferred stable tag naming:
+Tên tag ổn định khuyến nghị:
 
 ```text
 stable-YYYYMMDD-HHMM
 ```
 
-Release tags:
+Tag phiên bản phát hành:
 
 ```text
 v1.0.0
@@ -88,134 +100,137 @@ v1.1.0
 v1.1.1
 ```
 
-Example:
+Ví dụ:
 
 ```bash
-git tag -a stable-20260922-2000 -m "Known-good GConnect before App Manager update"
+git tag -a stable-20260922-2000 -m "GConnect ổn định trước khi cập nhật App Manager"
 git push origin stable-20260922-2000
 ```
 
-Never delete a stable tag unless the owner explicitly requests it.
+Không xóa tag ổn định trừ khi chủ repository yêu cầu rõ ràng.
 
-A permanent stable branch may also be used:
+Có thể sử dụng thêm một branch ổn định cố định:
 
 ```bash
-git branch stable-original <good-commit>
+git branch stable-original <commit-tot>
 git push origin stable-original
 ```
 
-Do not force-update a stable branch unless the owner explicitly requests it.
+Không force-update branch ổn định trừ khi chủ repository yêu cầu.
 
-## 6. How to view previous versions
+## 6. Cách xem các phiên bản trước
 
-Recent commits:
+Xem các commit gần đây:
 
 ```bash
 git log --oneline --decorate --graph -20
 ```
 
-Stable tags:
+Xem các tag ổn định:
 
 ```bash
 git tag --list "stable-*" --sort=-creatordate
 ```
 
-Inspect an old version without changing `main`:
+Mở một phiên bản cũ để kiểm tra mà không thay đổi `main`:
 
 ```bash
-git switch --detach <commit-or-tag>
+git switch --detach <commit-hoac-tag>
 ```
 
-Return to current development:
+Quay lại phiên bản đang phát triển:
 
 ```bash
 git switch main
 ```
 
-## 7. Safe rollback methods
+## 7. Các cách khôi phục an toàn
 
-### A. Restore one file from an older version
+### A. Khôi phục một file từ phiên bản cũ
 
-Preferred when only one file broke:
+Nên dùng khi chỉ một file bị lỗi:
 
 ```bash
-git restore --source=<commit-or-tag> -- public/index.html
+git restore --source=<commit-hoac-tag> -- public/index.html
 ```
 
-Then review, test, and commit the restoration.
+Sau đó kiểm tra, test và commit lại file đã khôi phục.
 
-### B. Revert one bad commit
+### B. Hoàn tác một commit bị lỗi
 
-Preferred when a specific commit caused the problem and history should remain intact:
+Nên dùng khi xác định được chính xác commit gây lỗi và vẫn muốn giữ nguyên lịch sử:
 
 ```bash
-git revert <bad-commit-sha>
+git revert <sha-commit-bi-loi>
 git push origin main
 ```
 
-### C. Restore the whole project as a new rollback commit
+### C. Khôi phục toàn bộ project bằng một commit rollback mới
 
-Use when the current version is broken but history must be preserved:
+Dùng khi phiên bản hiện tại bị lỗi nghiêm trọng nhưng vẫn muốn giữ lịch sử Git:
 
 ```bash
-git checkout <good-tag-or-commit> -- .
-git commit -m "fix: restore project to <good-tag-or-commit>"
+git checkout <tag-hoac-commit-tot> -- .
+git commit -m "fix: khôi phục project về <tag-hoac-commit-tot>"
 git push origin main
 ```
 
 ### D. Hard reset
 
-`git reset --hard` and force-push rewrite history. Do **not** use them on `main` unless the owner explicitly asks for destructive history rewriting.
+`git reset --hard` và force-push sẽ ghi đè lịch sử Git.
 
-## 8. Before merging or updating main
+**Không sử dụng trên branch `main`** trừ khi chủ repository yêu cầu rõ ràng việc viết lại lịch sử.
 
-At minimum verify:
+## 8. Trước khi merge hoặc cập nhật main
 
-- GConnect server starts on `127.0.0.1:8341`.
-- The browser UI loads.
-- ADB device check works.
-- Wi-Fi pairing/connect still works if touched.
-- APK install flow still works if touched.
-- No secret, token, password, private key, activation secret, or personal credential was added to source.
-- `node_modules`, build executables, uploads, APK/XAPK binaries and temp files are not staged.
+Ít nhất phải kiểm tra:
 
-Useful checks:
+- GConnect server khởi động được tại `127.0.0.1:8341`.
+- Giao diện trình duyệt mở bình thường.
+- Chức năng kiểm tra thiết bị ADB hoạt động.
+- Nếu có sửa phần Wi-Fi ADB thì Pair/Connect vẫn hoạt động.
+- Nếu có sửa phần cài APK thì luồng cài APK vẫn hoạt động.
+- Không có token, mật khẩu, private key, API key, mã kích hoạt hoặc thông tin đăng nhập cá nhân trong source.
+- Không stage `node_modules`, file EXE build, upload, APK/XAPK hoặc file tạm.
+
+Các lệnh kiểm tra hữu ích:
 
 ```bash
 node --check server.js
 npm ci
 ```
 
-## 9. Production UI vs prototype UI
+## 9. Giao diện chính thức và giao diện thử nghiệm
 
-Do not automatically replace `public/index.html` with a file from `design/`.
+Không tự động thay `public/index.html` bằng một file trong thư mục `design/`.
 
-A design prototype becomes production only after the owner explicitly approves it.
+Một giao diện demo chỉ được đưa thành giao diện chính thức sau khi chủ project xác nhận.
 
-When promoting a prototype:
+Khi đưa một bản demo lên bản chính thức:
 
-1. Preserve the current known-good commit/tag/branch first.
-2. Copy the approved design into `public/index.html`.
-3. Test it against the real backend.
-4. Commit the promotion separately.
+1. Giữ lại commit/tag/branch ổn định hiện tại trước.
+2. Chép giao diện đã được duyệt vào `public/index.html`.
+3. Test với backend thật.
+4. Commit riêng thay đổi này để dễ rollback.
 
-## 10. Security rules
+## 10. Quy tắc bảo mật
 
-- Never commit access tokens, GitHub PATs, API keys, passwords, private keys, activation secrets, or `.env` files.
-- Prefer environment variables or local configuration for secrets.
-- Validate all user-controlled values passed to ADB commands.
-- Prefer `spawn` / `execFile` argument arrays over string-built shell commands for future backend changes.
-- Do not expose an unrestricted ADB shell endpoint to arbitrary browser origins.
+- Không commit GitHub PAT, access token, API key, mật khẩu, private key, mã kích hoạt bí mật hoặc file `.env`.
+- Ưu tiên biến môi trường hoặc cấu hình cục bộ cho dữ liệu bí mật.
+- Phải kiểm tra dữ liệu do người dùng nhập trước khi truyền vào lệnh ADB.
+- Với backend mới, ưu tiên `spawn` hoặc `execFile` với mảng đối số thay vì ghép chuỗi command shell.
+- Không mở endpoint ADB shell không giới hạn cho mọi website/origin.
+- Không đưa thông tin bí mật vào source frontend vì người dùng có thể xem được.
 
-## 11. Recovery priority
+## 11. Thứ tự xử lý khi bản cập nhật bị lỗi
 
-If an update fails:
+Nếu một bản cập nhật bị lỗi:
 
-1. Stop adding more changes.
-2. Identify the last known-good commit/tag/branch.
-3. Compare the broken version with that point.
-4. Restore only the affected files if possible.
-5. If necessary, restore the whole project through a new rollback commit.
-6. Confirm the restored version works before continuing development.
+1. Dừng việc thêm thay đổi mới.
+2. Xác định commit/tag/branch gần nhất đang hoạt động tốt.
+3. So sánh phiên bản lỗi với mốc ổn định đó.
+4. Nếu có thể, chỉ khôi phục những file bị ảnh hưởng.
+5. Nếu cần, khôi phục toàn bộ project bằng một commit rollback mới.
+6. Xác nhận bản khôi phục hoạt động bình thường trước khi tiếp tục phát triển.
 
-The project must always remain recoverable from Git history.
+GConnect phải luôn có khả năng quay lại phiên bản ổn định từ lịch sử Git.
