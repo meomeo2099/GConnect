@@ -1,4 +1,4 @@
-# GConnect v2.2
+# GConnect v2.2.1
 
 GConnect là công cụ ADB dành cho màn hình Android trên xe Geely. Bản v2 sử dụng backend Go để có thể build thành `GConnect.exe` độc lập, không cần cài Node.js.
 
@@ -112,3 +112,11 @@ CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o G
 Backend Node.js gốc được giữ trong `legacy/` và branch `stable-original` để có thể quay lại khi cần.
 
 Đọc `AGENTS.md` trước khi thực hiện thay đổi lớn.
+
+
+## Sửa lỗi v2.2.1
+
+- Kiểm tra lại toàn bộ nút Làm mới/Refresh.
+- Có trạng thái Đang làm mới và thông báo hoàn tất/lỗi.
+- API dùng no-cache/no-store để luôn lấy dữ liệu mới từ thiết bị.
+- File Manager, Ứng dụng, Kho ứng dụng, Thiết bị, Logcat và trạng thái scrcpy đều có luồng làm mới rõ ràng.
