@@ -145,6 +145,10 @@ jobs:
             $devices = Invoke-RestMethod -Uri "http://127.0.0.1:8341/api/devices" -TimeoutSec 10
             if ($devices.success -ne $true) { throw "API devices that bai" }
 
+            $page = (Invoke-WebRequest -UseBasicParsing -Uri "http://127.0.0.1:8341/" -TimeoutSec 5).Content
+            if (-not $page.Contains('onclick="loadFiles(currentPath,true)"')) { throw "File Manager refresh button khong co trong runtime HTML" }
+            if (-not $page.Contains("cache:'no-store'")) { throw "Frontend no-store khong co trong runtime HTML" }
+
             Invoke-RestMethod -Uri "http://127.0.0.1:8341/api/app/exit" -Method Post -TimeoutSec 5 | Out-Null
 
             for ($i=0; $i -lt 20 -and -not $g.HasExited; $i++) {
@@ -159,9 +163,6 @@ jobs:
             }
             if ($left) { throw "ADB cua GConnect van con sau khi thoat" }
 
-            $page = (Invoke-WebRequest -UseBasicParsing -Uri "http://127.0.0.1:8341/" -TimeoutSec 5).Content
-            if (-not $page.Contains('onclick="loadFiles(currentPath,true)"')) { throw "File Manager refresh button khong co trong runtime HTML" }
-            if (-not $page.Contains("cache:'no-store'")) { throw "Frontend no-store khong co trong runtime HTML" }
             Write-Host "STABLE SMOKE PASS: frontend + refresh controls + server + ADB startup + devices + exit cleanup"
           }
           finally {
