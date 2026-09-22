@@ -93,10 +93,11 @@ func main() {
 	}
 	scrcpyExecutable = filepath.Join(exeDir, "scrcpy", scrcpyName)
 	ensureDirs()
+	setConsoleTitle("GConnect - ADB Manager")
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/health", func(w http.ResponseWriter, r *http.Request) {
-		jsonOK(w, map[string]any{"version": "2.1.0", "addr": listenAddr, "scrcpy": scrcpyAvailable()})
+		jsonOK(w, map[string]any{"version": "2.2.0", "addr": listenAddr, "scrcpy": scrcpyAvailable()})
 	})
 	mux.HandleFunc("/api/check", handleCheck)
 	mux.HandleFunc("/api/devices", handleDevices)
@@ -134,13 +135,15 @@ func main() {
 	mux.HandleFunc("/api/library/install", handleRemoteInstall)
 	mux.HandleFunc("/api/admin/login", handleAdminLogin)
 	mux.HandleFunc("/api/admin/apps", handleAdminApps)
+	mux.HandleFunc("/api/app/exit", handleAppExit)
 
 	publicDir := filepath.Join(exeDir, "public")
 	mux.Handle("/", http.FileServer(http.Dir(publicDir)))
 
 	srv := &http.Server{Addr: listenAddr, Handler: securityHeaders(mux), ReadHeaderTimeout: 10 * time.Second}
 	go func() { time.Sleep(500 * time.Millisecond); _ = openBrowser(baseURL) }()
-	log.Printf("GConnect v2.1 dang chay tai %s", baseURL)
+	fmt.Printf("[+] GConnect - ADB Manager dang chay tai %s\n", baseURL)
+	fmt.Println("[+] Dong cua so nay hoac bam \"Thoat GConnect\" tren web de thoat.")
 	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		log.Fatal(err)
 	}
@@ -1267,6 +1270,35 @@ func handleAdminApps(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+func handleAppExit(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		jsonErr(w, 405, errors.New("POST only"))
+		return
+	}
+
+	jsonMsg(w, "GConnect dang tat...")
+
+	go func() {
+		time.Sleep(250 * time.Millisecond)
+
+		// Dung scrcpy neu dang chay.
+		scrcpyMu.Lock()
+		cmd := scrcpyCmd
+		if cmd != nil && cmd.Process != nil && cmd.ProcessState == nil {
+			_ = cmd.Process.Kill()
+		}
+		scrcpyCmd = nil
+		scrcpyMu.Unlock()
+
+		// Dung ADB server do GConnect su dung de tranh tien trinh nen con sot lai.
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		_, _ = runADBNoDevice(ctx, "kill-server")
+		cancel()
+
+		os.Exit(0)
+	}()
+}
+
 func downloadURL(parent context.Context, raw string) (string, string, error) {
 	u, err := url.Parse(raw)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
@@ -1275,7 +1307,7 @@ func downloadURL(parent context.Context, raw string) (string, string, error) {
 	ctx, c := context.WithTimeout(parent, 15*time.Minute)
 	defer c()
 	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, raw, nil)
-	req.Header.Set("User-Agent", "GConnect/2.1")
+	req.Header.Set("User-Agent", "GConnect/2.2")
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return "", "", err
