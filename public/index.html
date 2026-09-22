@@ -63,7 +63,7 @@
 
     <div class="mt-auto p-4 text-xs text-slate-400 border-t border-white/10">
       <button onclick="quitGConnect()" class="w-full mb-3 px-4 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-black text-sm">⏻ Thoát GConnect</button>
-      <div class="font-semibold text-slate-200">GConnect v2.2.9 • scrcpy</div>
+      <div class="font-semibold text-slate-200">GConnect v2.3.0 • <span id="editionLabel">User</span> • scrcpy</div>
       <div class="mt-1">Made with ❤️ by THT</div>
     </div>
   </aside>
@@ -276,7 +276,7 @@
             <div class="text-sm text-slate-500">Tải ứng dụng về máy hoặc cài trực tiếp lên xe.</div>
           </div>
           <div class="flex gap-2 flex-wrap">
-            <button onclick="toggleAdminMode()" id="adminToggleBtn" class="border rounded-lg px-4 py-2 font-bold">🔐 Chế độ Admin</button>
+            <button onclick="toggleAdminMode()" id="adminToggleBtn" class="hidden border rounded-lg px-4 py-2 font-bold">🔐 Chế độ Admin</button>
             <button onclick="loadLibrary()" class="border rounded-lg px-4 py-2">↻ Làm mới</button>
           </div>
         </div>
@@ -298,6 +298,7 @@
           <textarea id="adminAppNote" class="border rounded-lg px-3 py-2 bg-white mt-3 w-full min-h-[88px]" placeholder="Ghi chú thêm (tuỳ chọn)"></textarea>
           <div class="flex gap-2 mt-3 flex-wrap">
             <button onclick="adminAddApp()" class="bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg px-5 py-2">+ Thêm ứng dụng</button>
+            <button onclick="exportAppsConfig()" class="bg-green-50 hover:bg-green-100 text-green-700 border border-green-200 font-bold rounded-lg px-5 py-2">⬇ Xuất apps.json</button>
             <button onclick="resetCustomApps()" class="bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 font-bold rounded-lg px-5 py-2">Xoá app riêng</button>
           </div>
         </div>
@@ -360,6 +361,48 @@ async function post(path,obj,headers={}){return api(path,{method:'POST',headers:
 function go(id){document.querySelectorAll('.section').forEach(s=>s.classList.remove('active'));document.getElementById(id).classList.add('active');document.querySelectorAll('.nav-btn').forEach(b=>b.classList.toggle('active',b.dataset.target===id));window.scrollTo({top:0,behavior:'smooth'});if(id==='apps')loadApps();if(id==='files')loadFiles();if(id==='device')loadDeviceInfo();if(id==='library')loadLibrary();if(id==='screen')refreshScrcpyStatus()}
 document.querySelectorAll('.nav-btn').forEach(btn=>btn.addEventListener('click',()=>go(btn.dataset.target)));
 document.querySelectorAll('.conn-tab').forEach(btn=>btn.addEventListener('click',()=>setConnMode(btn.dataset.mode,btn)));
+
+async function initEdition(){
+  try{
+    const r=await api('/api/health?_='+Date.now());
+    const ed=(r.data?.edition||'customer').toLowerCase();
+    const label=document.getElementById('editionLabel');
+    if(label)label.textContent=ed==='publisher'?'Publisher':'User';
+    const adminBtn=document.getElementById('adminToggleBtn');
+    if(adminBtn)adminBtn.classList.toggle('hidden',ed!=='publisher');
+    if(ed!=='publisher'){
+      adminToken='';
+      const panel=document.getElementById('adminPanel');
+      if(panel)panel.classList.add('hidden');
+    }
+    return ed;
+  }catch(e){
+    addLog('Không đọc được edition: '+e.message,'text-red-400');
+    return 'customer';
+  }
+}
+async function exportAppsConfig(){
+  if(!adminToken)return demoMsg('Hãy bật Admin trước');
+  try{
+    const res=await fetch('/api/admin/apps/export?_='+Date.now(),{headers:{'X-Admin-Token':adminToken},cache:'no-store'});
+    if(!res.ok){
+      let msg='HTTP '+res.status;
+      try{const d=await res.json();msg=d.message||msg}catch(e){}
+      throw new Error(msg);
+    }
+    const blob=await res.blob();
+    const a=document.createElement('a');
+    a.href=URL.createObjectURL(blob);
+    a.download='apps.json';
+    document.body.appendChild(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(a.href),1500);
+    demoMsg('Đã xuất apps.json');
+    addLog('✓ Đã xuất config/apps.json','text-green-400');
+  }catch(e){
+    demoMsg('Lỗi xuất apps.json: '+e.message);
+    addLog('✗ Xuất apps.json lỗi: '+e.message,'text-red-400');
+  }
+}
 
 function setConnMode(mode,btn){currentConn=mode;document.querySelectorAll('.conn-tab').forEach(b=>b.classList.remove('active'));btn.classList.add('active');const el=document.getElementById('conn-fields');if(mode==='usb')el.innerHTML='<div class="col-span-2 text-sm bg-slate-50 border rounded-lg p-3">Cắm cáp USB rồi bấm Kết nối để quét và chọn thiết bị.</div>';if(mode==='wifi')el.innerHTML='<div><label class="text-xs text-slate-500">IP thiết bị</label><input id="ip" class="w-full border rounded-lg px-3 py-2 mt-1" placeholder="192.168.1.120"></div><div><label class="text-xs text-slate-500">Port</label><input id="port" value="5555" class="w-full border rounded-lg px-3 py-2 mt-1"></div>';if(mode==='pair')el.innerHTML='<div><label class="text-xs text-slate-500">IP thiết bị</label><input id="ip" class="w-full border rounded-lg px-3 py-2 mt-1" placeholder="192.168.1.120"></div><div><label class="text-xs text-slate-500">Pair Port / Code</label><div class="flex gap-1"><input id="port" class="w-1/2 border rounded-lg px-2 py-2 mt-1" placeholder="37125"><input id="pairCodeQuick" class="w-1/2 border rounded-lg px-2 py-2 mt-1" placeholder="123456"></div></div>'}
 async function demoConnect(){try{if(currentConn==='usb'){await refreshDevices();return}const ip=document.getElementById('ip')?.value.trim(),port=document.getElementById('port')?.value.trim();if(currentConn==='pair'){const code=document.getElementById('pairCodeQuick')?.value.trim();const r=await post('/api/pair',{IP:ip,Port:port,Code:code});addLog(r.message||'Pair thành công','text-green-400');demoMsg('Ghép đôi thành công');return}const r=await post('/api/connect',{IP:ip,Port:port});addLog(r.message||'Kết nối thành công','text-green-400');document.getElementById('connect-result').textContent='✅ '+(r.message||'Kết nối thành công');await refreshDevices();await loadDeviceInfo();startOverviewScreen()}catch(e){addLog(e.message,'text-red-400');demoMsg('Lỗi: '+e.message)}}
@@ -497,7 +540,7 @@ async function quitGConnect(){
   document.body.innerHTML='<div style="font-family:Segoe UI,Arial,sans-serif;min-height:100vh;display:grid;place-items:center;background:#0f172a;color:#fff"><div style="text-align:center"><div style="font-size:58px">✓</div><h1>GConnect đã thoát</h1><p style="color:#94a3b8">Bạn có thể đóng tab trình duyệt này.</p></div></div>';
 }
 
-window.addEventListener('load',async()=>{restoreActivityLog();if(!activityLogHistory.length)addLog('GConnect sẵn sàng.','text-slate-400');renderTools();const ds=await refreshDevices();if(ds.length)await loadDeviceInfo();await loadLibrary();startOverviewScreen()});
+window.addEventListener('load',async()=>{restoreActivityLog();if(!activityLogHistory.length)addLog('GConnect sẵn sàng.','text-slate-400');await initEdition();renderTools();const ds=await refreshDevices();if(ds.length)await loadDeviceInfo();await loadLibrary();startOverviewScreen()});
 </script>
 </body>
 </html>
