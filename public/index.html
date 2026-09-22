@@ -51,7 +51,8 @@
       <button class="nav-btn w-full text-left px-4 py-3 rounded-xl" data-target="library">🧰 <span class="ml-3">Kho ứng dụng</span></button>
     </nav>
     <div class="mt-auto p-4 text-xs text-slate-400 border-t border-white/10">
-      <div class="font-semibold text-slate-200">GConnect v2.1 • scrcpy</div>
+      <button onclick="quitGConnect()" class="w-full mb-3 px-4 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-black text-sm">⏻ Thoát GConnect</button>
+      <div class="font-semibold text-slate-200">GConnect v2.2 • scrcpy</div>
       <div class="mt-1">Made with ❤️ by THT</div>
     </div>
   </aside>
@@ -372,6 +373,11 @@ async function adminAddApp(){if(!adminToken)return demoMsg('Hãy bật Admin');c
 async function deleteAdmin(id){if(!confirm('Xóa app này?'))return;try{await api('/api/admin/apps?id='+encodeURIComponent(id),{method:'DELETE',headers:{'X-Admin-Token':adminToken}});await loadAdminApps()}catch(e){demoMsg(e.message)}}
 async function resetCustomApps(){if(!adminToken)return;if(!confirm('Xóa toàn bộ ứng dụng khỏi kho?'))return;for(const x of [...(window._adminApps||[])])await deleteAdmin(x.id)}
 function copySTK(){navigator.clipboard?.writeText('67777777778');demoMsg('Đã sao chép STK 67777777778')}
+async function quitGConnect(){
+  if(!confirm('Thoát GConnect hoàn toàn?\n\nServer local, scrcpy và ADB server của GConnect sẽ được dừng.'))return;
+  try{await fetch('/api/app/exit',{method:'POST',cache:'no-store'})}catch(e){}
+  document.body.innerHTML='<div style="font-family:Segoe UI,Arial,sans-serif;min-height:100vh;display:grid;place-items:center;background:#0f172a;color:#fff"><div style="text-align:center"><div style="font-size:58px">✓</div><h1>GConnect đã thoát</h1><p style="color:#94a3b8">Bạn có thể đóng tab trình duyệt này.</p></div></div>';
+}
 
 window.addEventListener('load',async()=>{renderTools();const ds=await refreshDevices();if(ds.length)await loadDeviceInfo();await loadLibrary();startOverviewScreen()});
 </script>
