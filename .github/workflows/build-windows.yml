@@ -48,6 +48,21 @@ jobs:
           Copy-Item platform-tools/platform-tools/AdbWinApi.dll dist/GConnect/
           Copy-Item platform-tools/platform-tools/AdbWinUsbApi.dll dist/GConnect/
 
+      - name: Download official scrcpy v4.1
+        shell: pwsh
+        run: |
+          $url = "https://github.com/Genymobile/scrcpy/releases/download/v4.1/scrcpy-win64-v4.1.zip"
+          $expected = "5b12172b3264b2889f4583ee64752ce832e29bc8b1089dca81093459697165db"
+          Invoke-WebRequest -Uri $url -OutFile scrcpy.zip
+          $actual = (Get-FileHash scrcpy.zip -Algorithm SHA256).Hash.ToLower()
+          if ($actual -ne $expected) { throw "SHA-256 scrcpy khong khop: $actual" }
+          Expand-Archive scrcpy.zip -DestinationPath scrcpy-unpacked
+          $src = Get-ChildItem scrcpy-unpacked -Directory | Select-Object -First 1
+          if (-not $src) { throw "Khong tim thay thu muc scrcpy sau khi giai nen" }
+          New-Item -ItemType Directory -Force -Path dist/GConnect/scrcpy | Out-Null
+          Copy-Item "$($src.FullName)/*" dist/GConnect/scrcpy/ -Recurse -Force
+          if (-not (Test-Path dist/GConnect/scrcpy/scrcpy.exe)) { throw "Khong tim thay scrcpy.exe" }
+
       - name: Copy runtime files
         shell: pwsh
         run: |
@@ -55,13 +70,16 @@ jobs:
           Copy-Item config dist/GConnect/config -Recurse
           New-Item -ItemType Directory -Force -Path dist/GConnect/apks | Out-Null
           New-Item -ItemType Directory -Force -Path dist/GConnect/uploads | Out-Null
+          Copy-Item THIRD_PARTY_NOTICES.txt dist/GConnect/ -ErrorAction SilentlyContinue
           @"
-          GCONNECT - BAN WINDOWS DUNG NGAY
+          GCONNECT v2.1 - BAN WINDOWS DUNG NGAY
 
-          1. Giai nen toan bo.
+          1. Giai nen TOAN BO file ZIP.
           2. Chay GConnect.exe.
           3. Trinh duyet se mo http://127.0.0.1:8341
+          4. Vao muc Man hinh -> Mo dieu khien scrcpy de dieu khien muot.
 
+          Khong can cai Node.js, Go hay scrcpy rieng.
           Mat khau Admin mac dinh: admin123
           Nen doi trong config/settings.json
           "@ | Set-Content -Encoding UTF8 dist/GConnect/README.txt
@@ -69,13 +87,13 @@ jobs:
       - name: Create ZIP
         shell: pwsh
         run: |
-          Compress-Archive -Path dist/GConnect -DestinationPath dist/GConnect-Windows.zip -Force
-          Get-FileHash dist/GConnect-Windows.zip -Algorithm SHA256 | Format-List
+          Compress-Archive -Path dist/GConnect -DestinationPath dist/GConnect-v2.1-Windows-scrcpy.zip -Force
+          Get-FileHash dist/GConnect-v2.1-Windows-scrcpy.zip -Algorithm SHA256 | Format-List
 
       - name: Upload Windows ZIP
         uses: actions/upload-artifact@v4
         with:
-          name: GConnect-Windows
-          path: dist/GConnect-Windows.zip
+          name: GConnect-v2.1-Windows-scrcpy
+          path: dist/GConnect-v2.1-Windows-scrcpy.zip
           if-no-files-found: error
           retention-days: 90
