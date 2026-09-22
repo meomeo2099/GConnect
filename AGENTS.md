@@ -1,41 +1,27 @@
 # AGENTS.md — Quy tắc phát triển và khôi phục GConnect
 
-Tệp này quy định quy trình bắt buộc dành cho mọi AI agent hoặc lập trình viên khi chỉnh sửa GConnect.
+Tệp này là quy tắc bắt buộc khi AI agent hoặc lập trình viên chỉnh sửa GConnect.
 
-## 1. Mục tiêu chính
+## 1. Không làm mất phiên bản đang chạy tốt
 
-Luôn đảm bảo mọi phiên bản đang hoạt động đều có thể khôi phục lại.
+Trước thay đổi lớn phải tạo commit hoặc branch/tag ổn định. Không ghi đè lịch sử chỉ để sửa nhanh.
 
-Không được thực hiện một bản cập nhật lớn trực tiếp lên phiên bản ổn định duy nhất mà chưa lưu trạng thái hiện tại vào Git trước.
+Branch hiện dùng:
 
-## 2. Cấu trúc repository
+- `main`: phát triển hiện tại.
+- `stable-original`: source Node.js/giao diện gốc ban đầu.
 
-- `server.js` — backend Node.js/Express chạy cục bộ trên cổng `8341`.
-- `public/index.html` — giao diện chính thức đang được `GConnect.exe` / backend phục vụ.
-- `design/` — các bản giao diện thử nghiệm, chưa mặc định là bản chính thức.
-- `apks/` — kho APK cục bộ. Không commit các file APK lên Git.
-- `uploads/` — thư mục upload tạm. Không commit nội dung thư mục này.
-- `package.json`, `package-lock.json` — thông tin dependency Node.js.
+## 2. Cấu trúc v2
 
-Không commit các mục sau:
+- `main.go`: backend GConnect v2 bằng Go.
+- `public/index.html`: giao diện chính thức.
+- `config/apps.json`: danh sách app/link cho Kho ứng dụng.
+- `config/settings.json`: cấu hình cục bộ, gồm mật khẩu Admin mặc định.
+- `legacy/`: source Node.js gốc để tham khảo/khôi phục.
+- `apks/`: APK/XAPK local, không commit binary.
+- `uploads/`: file tạm, không commit.
 
-- `node_modules/`
-- `GConnect.exe`
-- `adb.exe`
-- các DLL của Android Platform Tools
-- file APK/XAPK tạm
-- file upload tạm
-- file chứa mật khẩu, token hoặc khóa bí mật
-
-## 3. Trước khi sửa bất kỳ thứ gì
-
-1. Kiểm tra branch hiện tại và trạng thái Git.
-2. Lấy phiên bản mới nhất của `main`.
-3. Xác nhận phiên bản hiện tại đang hoạt động bình thường trước khi sửa.
-4. Nếu đang có thay đổi chưa commit, phải tạo một commit an toàn trước.
-5. Với thay đổi lớn, nên tạo branch riêng dạng `feature/` hoặc `fix/`.
-
-Lệnh khuyến nghị:
+## 3. Trước khi sửa
 
 ```bash
 git checkout main
@@ -43,194 +29,136 @@ git pull origin main
 git status
 ```
 
-Khi thêm tính năng mới:
+Thay đổi lớn nên tạo branch:
 
 ```bash
-git checkout -b feature/<ten-ngan-gon>
+git checkout -b feature/<ten-tinh-nang>
 ```
 
-Khi sửa lỗi:
+hoặc:
 
 ```bash
-git checkout -b fix/<ten-ngan-gon>
+git checkout -b fix/<ten-loi>
 ```
 
 ## 4. Quy tắc commit
 
-Mỗi commit chỉ nên chứa một nhóm thay đổi có liên quan.
+Dùng commit nhỏ và rõ mục đích:
 
-Không gộp nhiều thay đổi không liên quan vào cùng một commit.
-
-Tiền tố commit nên dùng:
-
-- `feat:` thêm tính năng mới
+- `feat:` tính năng mới
 - `fix:` sửa lỗi
-- `ui:` chỉ thay đổi giao diện
-- `security:` tăng cường bảo mật
-- `refactor:` thay đổi cấu trúc code nhưng không đổi chức năng chính
-- `build:` thay đổi cách build/đóng gói
-- `docs:` chỉ thay đổi tài liệu
-- `chore:` bảo trì hoặc thay đổi nhỏ
-- `backup:` tạo mốc an toàn của phiên bản đang hoạt động tốt
+- `ui:` giao diện
+- `security:` bảo mật
+- `refactor:` tái cấu trúc
+- `build:` build/đóng gói
+- `docs:` tài liệu
+- `backup:` mốc ổn định
 
 Ví dụ:
 
 ```text
-feat: thêm bộ chọn thiết bị adb wifi
-ui: tăng kích thước qr ủng hộ và đơn giản hóa kho ứng dụng
-fix: sửa thông báo cài apk thành công
-backup: bản ổn định trước khi tích hợp điều khiển màn hình
+feat: thêm app manager thật qua adb
+ui: tăng qr ủng hộ và ẩn link kho ứng dụng
+fix: sửa cài xapk nhiều split
+backup: bản ổn định trước khi thêm screen control
 ```
 
-## 5. Phiên bản ổn định đã kiểm tra
+## 5. Kiểm tra bắt buộc trước khi commit bản chạy thật
 
-Trước khi thực hiện một thay đổi lớn, phải giữ lại trạng thái đang hoạt động tốt.
+```bash
+gofmt -w main.go
+go test ./...
+go vet ./...
+```
 
-Tên tag ổn định khuyến nghị:
+Nếu sửa JavaScript trong `public/index.html`, phải kiểm tra cú pháp trước khi phát hành.
+
+## 6. Tạo mốc ổn định
+
+Khuyến nghị:
+
+```bash
+git tag -a stable-YYYYMMDD-HHMM -m "Mô tả bản ổn định"
+git push origin stable-YYYYMMDD-HHMM
+```
+
+Bản phát hành dùng:
 
 ```text
-stable-YYYYMMDD-HHMM
+v2.0.0
+v2.0.1
+v2.1.0
 ```
 
-Tag phiên bản phát hành:
+Không xóa tag/branch ổn định nếu chủ repo chưa yêu cầu.
 
-```text
-v1.0.0
-v1.1.0
-v1.1.1
-```
+## 7. Khôi phục
 
-Ví dụ:
-
-```bash
-git tag -a stable-20260922-2000 -m "GConnect ổn định trước khi cập nhật App Manager"
-git push origin stable-20260922-2000
-```
-
-Không xóa tag ổn định trừ khi chủ repository yêu cầu rõ ràng.
-
-Có thể sử dụng thêm một branch ổn định cố định:
-
-```bash
-git branch stable-original <commit-tot>
-git push origin stable-original
-```
-
-Không force-update branch ổn định trừ khi chủ repository yêu cầu.
-
-## 6. Cách xem các phiên bản trước
-
-Xem các commit gần đây:
-
-```bash
-git log --oneline --decorate --graph -20
-```
-
-Xem các tag ổn định:
-
-```bash
-git tag --list "stable-*" --sort=-creatordate
-```
-
-Mở một phiên bản cũ để kiểm tra mà không thay đổi `main`:
-
-```bash
-git switch --detach <commit-hoac-tag>
-```
-
-Quay lại phiên bản đang phát triển:
-
-```bash
-git switch main
-```
-
-## 7. Các cách khôi phục an toàn
-
-### A. Khôi phục một file từ phiên bản cũ
-
-Nên dùng khi chỉ một file bị lỗi:
+Khôi phục một file:
 
 ```bash
 git restore --source=<commit-hoac-tag> -- public/index.html
 ```
 
-Sau đó kiểm tra, test và commit lại file đã khôi phục.
-
-### B. Hoàn tác một commit bị lỗi
-
-Nên dùng khi xác định được chính xác commit gây lỗi và vẫn muốn giữ nguyên lịch sử:
+Hoàn tác commit lỗi:
 
 ```bash
-git revert <sha-commit-bi-loi>
+git revert <sha-commit-loi>
 git push origin main
 ```
 
-### C. Khôi phục toàn bộ project bằng một commit rollback mới
-
-Dùng khi phiên bản hiện tại bị lỗi nghiêm trọng nhưng vẫn muốn giữ lịch sử Git:
+Khôi phục toàn project nhưng vẫn giữ lịch sử:
 
 ```bash
-git checkout <tag-hoac-commit-tot> -- .
-git commit -m "fix: khôi phục project về <tag-hoac-commit-tot>"
+git checkout <commit-hoac-tag-tot> -- .
+git commit -m "fix: khôi phục về <moc-tot>"
 git push origin main
 ```
 
-### D. Hard reset
+Không dùng `git reset --hard` + force-push lên `main` nếu chủ repo chưa yêu cầu rõ ràng.
 
-`git reset --hard` và force-push sẽ ghi đè lịch sử Git.
+## 8. Quy tắc bảo mật
 
-**Không sử dụng trên branch `main`** trừ khi chủ repository yêu cầu rõ ràng việc viết lại lịch sử.
+- Không commit GitHub PAT, API key, private key hoặc token bí mật.
+- Không mở server ra `0.0.0.0`; GConnect phải mặc định chỉ nghe `127.0.0.1`.
+- Không cho origin ngoài tùy ý gọi ADB API.
+- Giá trị truyền vào lệnh ADB phải được kiểm tra hoặc truyền theo argument riêng.
+- File Manager chỉ thao tác vùng `/sdcard`/`/storage/emulated/0`.
+- ADB Terminal là chức năng mạnh; chỉ chạy trên localhost.
+- Mật khẩu Admin mặc định `admin123` phải được đổi trong bản triển khai cá nhân nếu cần bảo mật hơn.
 
-## 8. Trước khi merge hoặc cập nhật main
+## 9. Bản phát hành Windows
 
-Ít nhất phải kiểm tra:
+ZIP phát hành phải tối thiểu có:
 
-- GConnect server khởi động được tại `127.0.0.1:8341`.
-- Giao diện trình duyệt mở bình thường.
-- Chức năng kiểm tra thiết bị ADB hoạt động.
-- Nếu có sửa phần Wi-Fi ADB thì Pair/Connect vẫn hoạt động.
-- Nếu có sửa phần cài APK thì luồng cài APK vẫn hoạt động.
-- Không có token, mật khẩu, private key, API key, mã kích hoạt hoặc thông tin đăng nhập cá nhân trong source.
-- Không stage `node_modules`, file EXE build, upload, APK/XAPK hoặc file tạm.
-
-Các lệnh kiểm tra hữu ích:
-
-```bash
-node --check server.js
-npm ci
+```text
+GConnect.exe
+adb.exe
+AdbWinApi.dll
+AdbWinUsbApi.dll
+public/index.html
+config/apps.json
+config/settings.json
+apks/
+uploads/
 ```
 
-## 9. Giao diện chính thức và giao diện thử nghiệm
+Trước khi gửi ZIP:
 
-Không tự động thay `public/index.html` bằng một file trong thư mục `design/`.
+1. Kiểm tra ZIP không lỗi.
+2. Ghi SHA-256.
+3. Xác nhận `GConnect.exe` là PE64 Windows.
+4. Xác nhận source cùng version đã commit lên GitHub.
 
-Một giao diện demo chỉ được đưa thành giao diện chính thức sau khi chủ project xác nhận.
+## 10. Khi cập nhật lỗi
 
-Khi đưa một bản demo lên bản chính thức:
+Nếu bản mới lỗi:
 
-1. Giữ lại commit/tag/branch ổn định hiện tại trước.
-2. Chép giao diện đã được duyệt vào `public/index.html`.
-3. Test với backend thật.
-4. Commit riêng thay đổi này để dễ rollback.
+1. Dừng thêm tính năng.
+2. Xác định commit/tag gần nhất hoạt động tốt.
+3. So sánh thay đổi.
+4. Restore/revert phần lỗi trước.
+5. Chỉ rollback toàn bộ nếu cần.
+6. Test lại rồi mới tiếp tục.
 
-## 10. Quy tắc bảo mật
-
-- Không commit GitHub PAT, access token, API key, mật khẩu, private key, mã kích hoạt bí mật hoặc file `.env`.
-- Ưu tiên biến môi trường hoặc cấu hình cục bộ cho dữ liệu bí mật.
-- Phải kiểm tra dữ liệu do người dùng nhập trước khi truyền vào lệnh ADB.
-- Với backend mới, ưu tiên `spawn` hoặc `execFile` với mảng đối số thay vì ghép chuỗi command shell.
-- Không mở endpoint ADB shell không giới hạn cho mọi website/origin.
-- Không đưa thông tin bí mật vào source frontend vì người dùng có thể xem được.
-
-## 11. Thứ tự xử lý khi bản cập nhật bị lỗi
-
-Nếu một bản cập nhật bị lỗi:
-
-1. Dừng việc thêm thay đổi mới.
-2. Xác định commit/tag/branch gần nhất đang hoạt động tốt.
-3. So sánh phiên bản lỗi với mốc ổn định đó.
-4. Nếu có thể, chỉ khôi phục những file bị ảnh hưởng.
-5. Nếu cần, khôi phục toàn bộ project bằng một commit rollback mới.
-6. Xác nhận bản khôi phục hoạt động bình thường trước khi tiếp tục phát triển.
-
-GConnect phải luôn có khả năng quay lại phiên bản ổn định từ lịch sử Git.
+Mục tiêu: mọi phiên bản GConnect đều có đường quay lại rõ ràng.

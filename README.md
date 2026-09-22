@@ -1,144 +1,91 @@
-# GConnect
+# GConnect v2
 
-GConnect là công cụ quản lý ADB chạy cục bộ dành cho các màn hình Android trên xe Geely.
+GConnect là công cụ ADB dành cho màn hình Android trên xe Geely. Bản v2 sử dụng backend Go để có thể build thành `GConnect.exe` độc lập, không cần cài Node.js.
 
-Source hiện tại sử dụng **Node.js + Express** và mở giao diện web cục bộ tại:
+## Tính năng hiện có
 
-```text
-http://127.0.0.1:8341
-```
+- USB ADB và ADB Wi‑Fi.
+- Wireless Pairing Android 11+.
+- Chọn thiết bị ADB đang thao tác.
+- Thông tin thiết bị: model, Android, CPU/platform, RAM, bộ nhớ, độ phân giải, DPI.
+- Quản lý ứng dụng: mở, dừng, clear data, enable/disable, gỡ và trích xuất APK.
+- Cài APK/XAPK/APKS; XAPK nhiều split dùng `adb install-multiple`.
+- File Manager cho `/sdcard`: upload, download, tạo thư mục, xóa.
+- ADB Terminal.
+- Logcat.
+- Screenshot và điều khiển màn hình qua tap/swipe/keyevent/text.
+- Công cụ reboot/restart ADB/volume/home/back/recent.
+- Kho ứng dụng tải bằng URL nhưng người dùng thường không nhìn thấy link.
+- Chế độ Admin để thêm/sửa/xóa ứng dụng và link tải.
+- QR ủng hộ MBBank ở đầu giao diện.
 
-Mục tiêu của project là khi đóng gói hoàn chỉnh, người dùng chỉ cần mở:
+## Chạy bản Windows
+
+Giải nén bản phát hành và chạy:
 
 ```text
 GConnect.exe
 ```
 
-GConnect sẽ tự khởi động backend ADB và mở giao diện quản lý trên trình duyệt.
-
-## Cấu trúc source
-
-- `server.js` — backend ADB/Node.js chạy cục bộ.
-- `public/index.html` — giao diện chính thức hiện tại lấy từ source gốc.
-- `public/index copy.html` — bản sao dự phòng của giao diện gốc.
-- `design/index-demo-v4.html` — giao diện demo mới nhất đang được phát triển; chưa tự động thay thế giao diện chính thức.
-- `AGENTS.md` — quy tắc bắt buộc về Git, commit, quản lý phiên bản và rollback.
-- `apks/` — thư mục chứa APK cục bộ trên máy người dùng.
-- `uploads/` — thư mục tạm dùng khi upload/cài file.
-- `package.json` — thông tin dependency Node.js.
-
-## Cài dependency
-
-Sau khi clone source về máy:
-
-```bash
-npm ci
-```
-
-Nếu project chưa có `package-lock.json`, có thể dùng:
-
-```bash
-npm install
-```
-
-## Chạy source
-
-Chạy:
-
-```bash
-node server.js
-```
-
-Sau đó mở:
+Giao diện tự mở tại:
 
 ```text
 http://127.0.0.1:8341
 ```
 
-Nếu backend hoạt động đúng, GConnect có thể tự mở trình duyệt.
-
-## Các file ADB
-
-Các file runtime sau không được lưu trực tiếp trong repository source:
+Các file sau phải nằm cạnh `GConnect.exe`:
 
 ```text
 adb.exe
 AdbWinApi.dll
 AdbWinUsbApi.dll
+public/
+config/
+apks/
+uploads/
 ```
 
-Khi tạo bản Windows hoàn chỉnh, các file này nên nằm cạnh:
+## Admin
+
+Mật khẩu mặc định:
 
 ```text
-GConnect.exe
+admin123
 ```
 
-Ví dụ:
+Nên đổi ngay trong:
 
 ```text
-GConnect/
-├── GConnect.exe
-├── adb.exe
-├── AdbWinApi.dll
-├── AdbWinUsbApi.dll
-└── apks/
+config/settings.json
 ```
 
-## Quản lý phiên bản
-
-Trước khi chỉnh sửa hoặc thêm tính năng lớn, hãy đọc:
-
-[`AGENTS.md`](AGENTS.md)
-
-Nguyên tắc quan trọng nhất:
-
-> Trước mỗi thay đổi lớn phải lưu lại phiên bản đang hoạt động tốt bằng commit, tag hoặc branch ổn định.
-
-Điều này giúp nếu bản cập nhật mới bị lỗi thì có thể quay lại phiên bản trước mà không mất source hoặc lịch sử làm việc.
-
-Repository hiện có branch:
+Kho app URL nằm tại:
 
 ```text
-main
-stable-original
+config/apps.json
 ```
 
-- `main` — branch dùng để tiếp tục phát triển.
-- `stable-original` — mốc source ban đầu để khôi phục khi cần.
+Link tải không hiển thị trong chế độ người dùng bình thường; chỉ Admin mới xem/sửa được.
 
-## Xem lịch sử phiên bản
+## Build từ source
+
+Yêu cầu Go 1.23+.
+
+Kiểm tra:
 
 ```bash
-git log --oneline --decorate --graph -20
+go test ./...
+go vet ./...
 ```
 
-## Quay lại một file cũ
-
-Ví dụ khôi phục giao diện:
+Build Windows 64-bit:
 
 ```bash
-git restore --source=stable-original -- public/index.html
+CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="-s -w -H=windowsgui" -o GConnect.exe .
 ```
 
-## Hoàn tác một commit bị lỗi
+## Phiên bản cũ
 
-```bash
-git revert <commit-sha>
-git push origin main
-```
+Backend Node.js gốc được giữ trong `legacy/` và branch `stable-original` để có thể quay lại khi cần.
 
-## Lưu ý
-
-Không đưa những dữ liệu sau lên GitHub:
-
-- GitHub token / PAT
-- API key
-- mật khẩu
-- private key
-- file `.env`
-- mã kích hoạt bí mật
-- APK/XAPK dung lượng lớn
-- `node_modules/`
-- bản build `GConnect.exe`
-
-Repository này là nơi lưu **source và lịch sử phát triển**, để mọi phiên bản GConnect đều có thể kiểm tra và khôi phục khi cần.
+Đọc `AGENTS.md` trước khi thực hiện thay đổi lớn.

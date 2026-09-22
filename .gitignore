@@ -1,34 +1,21 @@
-# Dependencies
-node_modules/
-
-# Runtime/temp
-uploads/*
-!uploads/.gitkeep
-*.tmp
-*.log
-
-# Local APK library / downloaded packages
-apks/*
-!apks/.gitkeep
-*.apk
-*.xapk
-*.apks
-*.zip
-
-# Packaged/runtime binaries
+# Build
 GConnect.exe
-adb.exe
-AdbWinApi.dll
-AdbWinUsbApi.dll
 *.exe
 *.dll
+*.zip
 
-# Local secrets/config
+# Runtime
+temp/
+uploads/*
+!uploads/.gitkeep
+apks/*
+!apks/.gitkeep
+
+# Local/secret overrides
 .env
 .env.*
-!.env.example
-*.pem
 *.key
+*.pem
 
 # OS/editor
 .DS_Store

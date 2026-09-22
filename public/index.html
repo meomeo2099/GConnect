@@ -1,427 +1,344 @@
 <!DOCTYPE html>
 <html lang="vi">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>GConnect - ADB Manager</title>
-    <!-- Cấu hình Tailwind cho phép tự động nhận diện Dark Mode của hệ thống -->
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script>
-        tailwind.config = {
-            darkMode: 'media', // 'media' = tự nhận diện theo hệ điều hành/trình duyệt
-        }
-    </script>
-    <style>
-        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
-        ::-webkit-scrollbar { width: 6px; }
-        ::-webkit-scrollbar-track { background: transparent; }
-        ::-webkit-scrollbar-thumb { background: #c1c1c1; border-radius: 4px; }
-        ::-webkit-scrollbar-thumb:hover { background: #a8a8a8; }
-        @media (prefers-color-scheme: dark) {
-            ::-webkit-scrollbar-thumb { background: #4b5563; }
-            ::-webkit-scrollbar-thumb:hover { background: #6b7280; }
-        }
-    </style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GConnect - ADB Tools for Geely (Demo UI)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root{--blue:#1677ff;--nav:#121d2a;--nav2:#0e1722}
+    *{box-sizing:border-box}
+    body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;background:#eef2f6;color:#182230;margin:0}
+    ::-webkit-scrollbar{width:7px;height:7px}::-webkit-scrollbar-thumb{background:#bdc7d4;border-radius:99px}
+    .sidebar{background:linear-gradient(180deg,var(--nav),var(--nav2));}
+    .nav-btn{transition:.18s ease}.nav-btn:hover{background:rgba(255,255,255,.08)}.nav-btn.active{background:linear-gradient(90deg,#0f6ee9,#2f8dff);color:#fff;box-shadow:0 8px 22px rgba(22,119,255,.25)}
+    .card{background:#fff;border:1px solid #e3e9ef;border-radius:16px;box-shadow:0 4px 18px rgba(22,34,51,.05)}
+    .soft{background:linear-gradient(135deg,#f9fbfd,#eef5ff)}
+    .donate{background:radial-gradient(circle at 20% 20%,rgba(81,78,255,.55),transparent 24%),linear-gradient(100deg,#182a6d,#054f9c 60%,#073c72);position:relative;overflow:hidden}
+    .donate:after{content:"";position:absolute;right:-80px;top:-100px;width:320px;height:320px;border-radius:50%;background:rgba(255,255,255,.06)}
+    .status-dot{width:11px;height:11px;border-radius:50%;background:#25c267;box-shadow:0 0 0 5px rgba(37,194,103,.12)}
+    .fake-screen{background:linear-gradient(180deg,#071626,#0b2947 52%,#0c1621);position:relative;overflow:hidden}
+    .fake-screen:before{content:"";position:absolute;left:-5%;right:-5%;bottom:42px;height:100px;background:linear-gradient(160deg,transparent 10%,#1a3344 11% 32%,#142332 33% 55%,#1d3b4d 56% 70%,transparent 71%);opacity:.65}
+    .app-icon{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;color:white;font-weight:800;box-shadow:0 6px 16px rgba(0,0,0,.25)}
+    .terminal{background:#0a0f14;color:#8df4b2;font-family:Consolas,monospace}
+    .logline{font-family:Consolas,monospace}
+    .toast{position:fixed;right:22px;bottom:22px;z-index:80;transform:translateY(20px);opacity:0;pointer-events:none;transition:.25s ease}
+    .toast.show{transform:translateY(0);opacity:1}
+    .section{display:none}.section.active{display:block}
+    .pill{border:1px solid #dce4ec;background:#f8fafc}.pill.active{background:#1677ff;color:#fff;border-color:#1677ff}
+    @media(max-width:1100px){.desktop-grid{grid-template-columns:1fr!important}.sidebar{width:210px!important}}
+  </style>
 </head>
-<body class="p-4 md:p-6 bg-gray-100 dark:bg-[#121212] transition-colors duration-300">
-
-    <div class="max-w-7xl mx-auto bg-white dark:bg-[#1e1e1e] rounded-2xl shadow-xl flex flex-col md:flex-row overflow-hidden min-h-[85vh] transition-colors duration-300 border border-transparent dark:border-gray-800">
-        
-        <!-- CỘT TRÁI: KẾT NỐI & CẤU HÌNH -->
-        <div class="w-full md:w-[40%] bg-gray-50 dark:bg-[#181818] p-6 border-r border-gray-200 dark:border-gray-800 flex flex-col transition-colors duration-300">
-            <h2 class="text-xl font-black text-gray-800 dark:text-gray-100 mb-5 flex items-center uppercase tracking-wide">
-                <span class="text-blue-600 dark:text-blue-500 mr-2">⚙️</span> GConnect - ADB
-            </h2>
-
-            <div class="flex gap-3 mb-6">
-                <button onclick="checkADB()" class="flex-1 bg-gray-200 dark:bg-gray-800 hover:bg-gray-300 dark:hover:bg-gray-700 text-gray-800 dark:text-gray-200 font-bold py-3 px-2 rounded-lg text-sm transition shadow-sm border border-gray-300 dark:border-gray-700 flex justify-center items-center">
-                    🔍 Kiểm tra thiết bị
-                </button>
-                <button onclick="disconnectAllADB()" class="flex-1 bg-red-50 dark:bg-red-900/20 hover:bg-red-100 dark:hover:bg-red-900/40 text-red-600 dark:text-red-400 font-bold py-3 px-2 rounded-lg text-sm transition shadow-sm border border-red-200 dark:border-red-800/50 flex justify-center items-center">
-                    🔌 Ngắt toàn bộ
-                </button>
-            </div>
-
-            <div class="bg-white dark:bg-[#252525] p-5 rounded-xl shadow-sm border border-blue-200 dark:border-blue-900/50 mb-6 relative transition-colors duration-300">
-                <div class="absolute -top-3 left-4 bg-blue-100 dark:bg-blue-900 text-blue-700 dark:text-blue-300 px-3 py-1 rounded-md text-xs font-bold border border-blue-200 dark:border-blue-800">1. Ghép Đôi (Android 11+)</div>
-                <div class="mt-3 mb-4">
-                    <input type="text" id="ip-pair" placeholder="IP Thiết bị (VD: 192.168.1.151)" class="w-full px-4 py-2 bg-transparent border border-gray-300 dark:border-gray-700 dark:text-white rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm">
-                </div>
-                <div class="grid grid-cols-2 gap-3 mb-4">
-                    <input type="text" id="port-pair" placeholder="Port Ghép đôi" class="w-full px-4 py-2 bg-transparent border border-gray-300 dark:border-gray-700 dark:text-white rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm">
-                    <input type="text" id="code-pair" placeholder="Mã Code 6 số" class="w-full px-4 py-2 bg-transparent border border-gray-300 dark:border-gray-700 dark:text-white rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm">
-                </div>
-                <button onclick="pairADB()" class="w-full bg-yellow-500 hover:bg-yellow-600 dark:bg-yellow-600 dark:hover:bg-yellow-700 text-white font-bold py-2.5 rounded-lg text-sm transition shadow-sm">Ghép đôi thiết bị (Pair)</button>
-            </div>
-
-            <div class="bg-white dark:bg-[#252525] p-5 rounded-xl shadow-sm border border-green-200 dark:border-green-900/50 mb-5 relative transition-colors duration-300">
-                <div class="absolute -top-3 left-4 bg-green-100 dark:bg-green-900 text-green-700 dark:text-green-300 px-3 py-1 rounded-md text-xs font-bold border border-green-200 dark:border-green-800">2. Kết Nối Thiết Bị</div>
-                <div class="grid grid-cols-3 gap-3 mt-3 mb-4">
-                    <input type="text" id="ip-connect" placeholder="IP Thiết bị" class="col-span-2 w-full px-4 py-2 bg-transparent border border-gray-300 dark:border-gray-700 dark:text-white rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 text-sm">
-                    <input type="text" id="port-connect" value="5555" placeholder="Port" class="col-span-1 w-full px-4 py-2 bg-transparent border border-gray-300 dark:border-gray-700 dark:text-white rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 text-sm">
-                </div>
-                <button onclick="connectADB()" class="w-full bg-green-600 hover:bg-green-700 dark:bg-green-700 dark:hover:bg-green-800 text-white font-bold py-2.5 rounded-lg text-sm transition shadow-sm">Kết nối ngay</button>
-            </div>
-
-            <!-- Console log luôn giữ nền đen cho ngầu -->
-            <div id="log-console" class="mt-auto p-4 bg-gray-900 text-green-400 text-xs rounded-xl h-36 overflow-y-auto font-mono break-words flex-shrink-0 shadow-inner border border-gray-800">
-                Sẵn sàng...
-            </div>
-        </div>
-
-        <!-- CỘT PHẢI: TÁC GIẢ & QUẢN LÝ APP -->
-        <div class="w-full md:w-[60%] p-6 flex flex-col bg-white dark:bg-[#1e1e1e] relative transition-colors duration-300">
-            
-            <!-- BANNER TÁC GIẢ -->
-            <div class="bg-gradient-to-r from-blue-50 to-indigo-50 dark:from-blue-900/20 dark:to-indigo-900/20 p-6 rounded-2xl shadow-md border border-blue-200 dark:border-blue-800/50 mb-8 flex flex-col xl:flex-row items-center justify-between gap-6 relative overflow-hidden transition-colors duration-300">
-                <div class="absolute top-0 right-0 w-48 h-48 bg-blue-100 dark:bg-blue-800/20 rounded-full opacity-40 -mr-16 -mt-16 pointer-events-none"></div>
-                <div class="absolute bottom-0 left-0 w-32 h-32 bg-indigo-100 dark:bg-indigo-800/20 rounded-full opacity-40 -ml-10 -mb-10 pointer-events-none"></div>
-                
-                <div class="flex items-center z-10 w-full xl:w-auto">
-                    <div class="w-[90px] h-[90px] rounded-full bg-blue-600 dark:bg-blue-700 flex items-center justify-center text-white font-black text-3xl mr-6 shadow-lg shrink-0 border-4 border-white dark:border-gray-800">
-                        THT
-                    </div>
-                    
-                    <div class="flex flex-col">
-                        <h3 class="text-[22px] font-extrabold text-gray-800 dark:text-gray-100 tracking-tight mb-0.5">Trần Hữu Tài</h3>
-                        <p class="text-[14px] text-gray-600 dark:text-gray-300 font-semibold mb-3 bg-white/60 dark:bg-black/30 inline-block px-2 py-0.5 rounded w-max">Phát triển phần mềm</p>
-                        
-                        <div class="flex gap-3 mb-3">
-                            <a href="https://www.facebook.com/100004637940665" target="_blank" class="px-5 py-1.5 bg-blue-600 dark:bg-blue-700 text-white rounded-full text-[13px] font-bold hover:bg-blue-700 dark:hover:bg-blue-600 transition shadow-md flex items-center gap-2">
-                                <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.469h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.469h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/></svg>
-                                Facebook
-                            </a>
-                            <a href="https://zalo.vn/0784353456" target="_blank" class="px-5 py-1.5 bg-blue-500 dark:bg-blue-600 text-white rounded-full text-[13px] font-bold hover:bg-blue-600 dark:hover:bg-blue-500 transition shadow-md flex items-center gap-2">
-                                <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M21.1 10.1c0-4.3-3.9-7.8-8.7-7.8-4.8 0-8.7 3.5-8.7 7.8 0 2.4 1.2 4.5 3 5.9-1.2 3.4-1.2 3.4-1 3.5.2.1.8-.2 2.6-1.1 1.3.4 2.7.6 4.1.6 4.8 0 8.7-3.5 8.7-7.9zm-4.7 2.1l-1.9-.9c-.3-.1-.5 0-.7.2l-1 1.2c-.2.2-.4.3-.7.1-1.3-.7-2.3-1.6-3.1-2.8-.1-.2-.1-.5.1-.7l1.1-1c.2-.2.2-.4.1-.7l-1-2c-.1-.3-.4-.4-.6-.4l-1.8.2c-.3 0-.6.3-.6.6 0 3.7 2.6 7 6.1 8.5.3.1.6 0 .8-.2l1.6-1.5c.2-.2.2-.5 0-.6z"/></svg>
-                                Zalo
-                            </a>
-                        </div>
-
-                        <div class="flex flex-col gap-1 text-[13.5px] text-gray-700 dark:text-gray-300 font-semibold ml-1">
-                            <div class="flex items-center gap-1.5"><span>💖</span> Hỗ trợ làm hộ chiếu nhanh <span>💖</span></div>
-                            <div class="flex items-center gap-1.5"><span>💖</span> Hỗ trợ làm CCCD nhanh <span>💖</span></div>
-                            <div class="flex items-center gap-1.5"><span>💖</span> Tài khoản số đẹp <span>💖</span></div>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="flex items-center bg-white dark:bg-[#2a2a2a] p-3 rounded-2xl shadow border border-blue-100 dark:border-gray-700 z-10 shrink-0 mt-4 xl:mt-0 w-full xl:w-auto justify-center xl:justify-end transition-colors duration-300">
-                    <div class="text-right mr-5 hidden sm:block">
-                        <p class="text-[14px] font-black text-gray-800 dark:text-gray-100 mb-1">Mời tác giả ly cafe ☕</p>
-                        <p class="text-[13px] text-gray-500 dark:text-gray-400 font-medium">Ngân hàng MBBank</p>
-                        <p class="text-[20px] font-black text-blue-600 dark:text-blue-400 mt-1 tracking-wide">67777777778</p>
-                    </div>
-                    <img src="https://img.vietqr.io/image/MB-67777777778-qr_only.png" alt="QR Code" class="h-[120px] w-[120px] object-contain rounded-xl border border-gray-200 dark:border-gray-700 p-1 bg-white">
-                </div>
-            </div>
-
-            <!-- TABS & KHO ỨNG DỤNG -->
-            <div class="flex border-b border-gray-200 dark:border-gray-800 mb-6 transition-colors duration-300">
-                <button id="tab-btn-library" onclick="switchTab('library')" class="px-6 py-3 border-b-2 border-blue-600 dark:border-blue-500 text-blue-600 dark:text-blue-500 font-bold focus:outline-none flex items-center transition duration-200 text-lg">
-                    <span class="mr-2">📚</span> Kho Ứng Dụng
-                </button>
-                <button id="tab-btn-upload" onclick="switchTab('upload')" class="px-6 py-3 border-b-2 border-transparent text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 font-bold focus:outline-none flex items-center transition duration-200 text-lg">
-                    <span class="mr-2">📂</span> Cài Đặt File Ngoài
-                </button>
-            </div>
-
-            <div id="tab-content-library" class="flex-1 block">
-                <p class="text-sm text-gray-500 dark:text-gray-400 mb-4 bg-gray-50 dark:bg-gray-800/50 p-3 rounded-lg border border-gray-100 dark:border-gray-800 transition-colors duration-300">Nhấp vào <b class="text-blue-600 dark:text-blue-400">tên thư mục</b> để thu gọn/mở rộng. Nhấp <b class="text-blue-600 dark:text-blue-400">"Cài đặt"</b> để đẩy app lên xe.</p>
-                <div id="library-list" class="max-h-[35vh] overflow-y-auto pr-2">
-                    <p class="text-sm text-gray-500 dark:text-gray-400 text-center py-4">Đang tải danh sách ứng dụng...</p>
-                </div>
-            </div>
-
-            <div id="tab-content-upload" class="flex-1 hidden flex-col">
-                <p class="text-sm text-gray-500 dark:text-gray-400 mb-4 bg-gray-50 dark:bg-gray-800/50 p-3 rounded-lg border border-gray-100 dark:border-gray-800 transition-colors duration-300">Bạn có thể dùng chuột quét hoặc giữ phím <b class="text-gray-700 dark:text-gray-300">Ctrl</b> để chọn nhiều file <b class="text-blue-600 dark:text-blue-400">.apk</b> hoặc <b class="text-blue-600 dark:text-blue-400">.xapk</b> cùng lúc.</p>
-                <div class="flex-1 flex flex-col items-center justify-center bg-gray-50 dark:bg-[#181818] border-2 border-dashed border-gray-300 dark:border-gray-700 rounded-2xl p-10 hover:bg-gray-100 dark:hover:bg-[#202020] transition duration-300">
-                    <input type="file" id="apk-file" accept=".apk, .xapk" multiple class="mb-8 block w-full max-w-md text-sm text-gray-500 dark:text-gray-400 file:mr-4 file:py-3 file:px-6 file:rounded-xl file:border-0 file:text-sm file:font-bold file:bg-blue-100 dark:file:bg-blue-900/50 file:text-blue-700 dark:file:text-blue-300 hover:file:bg-blue-200 dark:hover:file:bg-blue-800/50 cursor-pointer transition shadow-sm">
-                    <button id="install-btn" onclick="installUploadAPK()" class="bg-blue-600 dark:bg-blue-700 hover:bg-blue-700 dark:hover:bg-blue-600 text-white font-bold py-4 px-10 rounded-xl shadow-lg transition w-full max-w-md flex justify-center items-center text-lg">
-                        🚀 Tiến hành cài đặt file
-                    </button>
-                </div>
-            </div>
-
-            <!-- CẢNH BÁO PHÁP LÝ -->
-            <div class="mt-auto pt-6">
-                <div class="bg-red-50 dark:bg-red-900/10 border border-red-200 dark:border-red-900/30 rounded-xl p-4 flex items-start gap-3 shadow-sm transition-colors duration-300">
-                    <span class="text-red-500 text-xl leading-none mt-0.5">⚠️</span>
-                    <p class="text-[13px] text-red-600 dark:text-red-400 font-bold leading-relaxed">
-                        CHÚ Ý!!! Hãy nhớ rằng, mọi thao tác bạn thực hiện với xe của mình đều do bạn tự chịu rủi ro, và tác giả không chịu bất kỳ trách nhiệm pháp lý nào cho hành động của bạn!
-                    </p>
-                </div>
-            </div>
-
-        </div>
+<body>
+<div class="min-h-screen flex">
+  <aside class="sidebar w-[238px] min-h-screen text-slate-200 flex flex-col fixed left-0 top-0 bottom-0 z-30">
+    <div class="p-5 border-b border-white/10">
+      <div class="flex items-center gap-3">
+        <div class="w-11 h-11 rounded-xl bg-blue-600 grid place-items-center text-2xl font-black shadow-lg">G</div>
+        <div><div class="font-black text-xl text-white">GConnect</div><div class="text-xs text-slate-400">ADB Tools for Geely</div></div>
+      </div>
     </div>
+    <nav class="p-3 space-y-1 text-sm overflow-y-auto">
+      <button class="nav-btn active w-full text-left px-4 py-3 rounded-xl" data-target="overview">▦ <span class="ml-3">Tổng quan</span></button>
+      <button class="nav-btn w-full text-left px-4 py-3 rounded-xl" data-target="connect">🔗 <span class="ml-3">Kết nối</span></button>
+      <button class="nav-btn w-full text-left px-4 py-3 rounded-xl" data-target="screen">▣ <span class="ml-3">Màn hình</span></button>
+      <button class="nav-btn w-full text-left px-4 py-3 rounded-xl" data-target="apps">▦ <span class="ml-3">Ứng dụng</span></button>
+      <button class="nav-btn w-full text-left px-4 py-3 rounded-xl" data-target="files">📁 <span class="ml-3">File Manager</span></button>
+      <button class="nav-btn w-full text-left px-4 py-3 rounded-xl" data-target="terminal">⌨ <span class="ml-3">ADB Terminal</span></button>
+      <button class="nav-btn w-full text-left px-4 py-3 rounded-xl" data-target="device">▣ <span class="ml-3">Thông tin thiết bị</span></button>
+      <button class="nav-btn w-full text-left px-4 py-3 rounded-xl" data-target="logcat">☷ <span class="ml-3">Logcat</span></button>
+      <button class="nav-btn w-full text-left px-4 py-3 rounded-xl" data-target="tools">🔧 <span class="ml-3">Công cụ</span></button>
+      <button class="nav-btn w-full text-left px-4 py-3 rounded-xl" data-target="library">🧰 <span class="ml-3">Kho ứng dụng</span></button>
+    </nav>
+    <div class="mt-auto p-4 text-xs text-slate-400 border-t border-white/10">
+      <div class="font-semibold text-slate-200">GConnect UI Demo v1.0</div>
+      <div class="mt-1">Made with ❤️ by THT</div>
+    </div>
+  </aside>
 
-    <script>
-        const API_URL = 'http://127.0.0.1:8341';
+  <main class="ml-[238px] flex-1 p-4 md:p-5 min-w-0">
+    <!-- DONATION -->
+    <section class="donate rounded-2xl text-white p-5 md:p-6 mb-4 shadow-lg border border-blue-300/20">
+      <div class="relative z-10 flex items-center justify-between gap-5 flex-wrap">
+        <div class="flex items-center gap-4 min-w-[290px]">
+          <div class="text-4xl">❤️</div>
+          <div>
+            <div class="font-black text-2xl tracking-tight">ỦNG HỘ TÁC GIẢ</div>
+            <div class="text-blue-100 text-sm mt-1">Nếu GConnect hữu ích với bạn, hãy ủng hộ để mình có thêm động lực phát triển.</div>
+            <div class="italic text-blue-100 mt-2">Cảm ơn bạn rất nhiều!</div>
+          </div>
+        </div>
+        <div class="flex items-center gap-5 bg-white/10 p-4 rounded-2xl border border-white/15 backdrop-blur-sm">
+          <img src="https://img.vietqr.io/image/MB-67777777778-qr_only.png" alt="QR MBBank" class="w-[230px] h-[230px] bg-white rounded-2xl p-2 shadow-2xl shrink-0" />
+          <div class="min-w-[240px]">
+            <div class="font-black text-xl">MBBank</div>
+            <div class="text-sm mt-2">STK:</div>
+            <div class="font-black text-2xl tracking-wide">67777777778</div>
+            <div class="text-sm mt-2">Chủ tài khoản: <b>TRAN HUU TAI</b></div>
+            <button onclick="copySTK()" class="mt-3 px-4 py-2 rounded-lg bg-white/15 hover:bg-white/25 text-sm font-bold">📋 Sao chép STK</button>
+          </div>
+        </div>
+      </div>
+    </section>
 
-        function log(message) {
-            const consoleEl = document.getElementById('log-console');
-            consoleEl.innerHTML += `<div>> ${message}</div>`;
-            consoleEl.scrollTop = consoleEl.scrollHeight;
-        }
+    <!-- TOP STATUS -->
+    <section class="card px-5 py-4 mb-4">
+      <div class="grid grid-cols-2 md:grid-cols-5 gap-4 items-center">
+        <div class="flex items-center gap-3"><div id="statusLamp" class="w-10 h-10 rounded-full bg-slate-400"></div><div><div class="font-bold">Thiết bị ADB</div><div id="statusSerial" class="text-sm">Chưa kết nối</div></div></div>
+        <div class="border-l pl-4"><div class="text-xs text-slate-500">Thiết bị</div><div id="statusModel" class="font-bold">🚙 --</div></div>
+        <div class="border-l pl-4"><div class="text-xs text-slate-500">Phiên bản</div><div id="statusAndroid" class="font-bold">🤖 --</div></div>
+        <div class="border-l pl-4"><div class="text-xs text-slate-500">Độ phân giải</div><div id="statusResolution" class="font-bold">🖥 --</div></div>
+        <div class="border-l pl-4"><div class="text-xs text-slate-500">Trạng thái</div><div id="statusState" class="font-bold text-slate-500 flex items-center gap-2">● Offline</div></div>
+      </div>
+    </section>
 
-        function switchTab(tabId) {
-            const btnLibrary = document.getElementById('tab-btn-library');
-            const btnUpload = document.getElementById('tab-btn-upload');
-            const contentLibrary = document.getElementById('tab-content-library');
-            const contentUpload = document.getElementById('tab-content-upload');
+    <!-- OVERVIEW -->
+    <section id="overview" class="section active">
+      <div class="desktop-grid grid grid-cols-[390px_1fr] gap-4">
+        <div class="space-y-4">
+          <div class="card p-4">
+            <div class="font-black text-lg mb-3">🔗 Kết nối nhanh</div>
+            <div class="flex gap-2 mb-4">
+              <button class="conn-tab pill px-4 py-2 rounded-lg text-sm flex-1" data-mode="usb">USB</button>
+              <button class="conn-tab pill active px-4 py-2 rounded-lg text-sm flex-1" data-mode="wifi">Wi‑Fi</button>
+              <button class="conn-tab pill px-4 py-2 rounded-lg text-sm flex-1" data-mode="pair">Pairing</button>
+            </div>
+            <div id="conn-fields" class="grid grid-cols-[1fr_120px] gap-3">
+              <div><label class="text-xs text-slate-500">IP thiết bị</label><input id="ip" value="192.168.1.120" class="w-full border rounded-lg px-3 py-2 mt-1" /></div>
+              <div><label class="text-xs text-slate-500">Port</label><input id="port" value="5555" class="w-full border rounded-lg px-3 py-2 mt-1" /></div>
+            </div>
+            <div class="grid grid-cols-2 gap-3 mt-3">
+              <button onclick="demoConnect()" class="bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg py-2.5">🔗 Kết nối</button>
+              <button onclick="demoDisconnect()" class="bg-slate-100 hover:bg-slate-200 font-bold rounded-lg py-2.5 border">↻ Ngắt kết nối</button>
+            </div>
+            <div id="connect-result" class="mt-3 bg-green-50 border border-green-200 rounded-xl p-3 text-green-700 text-sm font-semibold">✅ Đã kết nối thành công! 192.168.1.120:5555</div>
+          </div>
 
-            // Reset active states for dark mode support
-            const activeClasses = ['border-blue-600', 'dark:border-blue-500', 'text-blue-600', 'dark:text-blue-500'];
-            const inactiveClasses = ['border-transparent', 'text-gray-500', 'dark:text-gray-400', 'hover:text-gray-700', 'dark:hover:text-gray-200'];
+          <div class="card p-4">
+            <div class="font-black text-lg mb-3">▣ Thông tin thiết bị</div>
+            <div id="overviewDeviceInfo" class="space-y-2 text-sm"><div class="text-slate-500">Kết nối thiết bị để xem thông tin thật.</div></div>
+          </div>
+        </div>
 
-            if (tabId === 'library') {
-                btnLibrary.classList.add(...activeClasses);
-                btnLibrary.classList.remove(...inactiveClasses);
-                btnUpload.classList.add(...inactiveClasses);
-                btnUpload.classList.remove(...activeClasses);
-                contentLibrary.classList.replace('hidden', 'block');
-                contentUpload.classList.replace('flex', 'hidden');
-            } else {
-                btnUpload.classList.add(...activeClasses);
-                btnUpload.classList.remove(...inactiveClasses);
-                btnLibrary.classList.add(...inactiveClasses);
-                btnLibrary.classList.remove(...activeClasses);
-                contentUpload.classList.replace('hidden', 'flex');
-                contentLibrary.classList.replace('block', 'hidden');
-            }
-        }
+        <div class="space-y-4">
+          <div class="card p-4">
+            <div class="flex justify-between items-center mb-3"><div class="font-black text-lg">▣ Màn hình thiết bị</div><div class="text-xs text-slate-500">FPS: 24 &nbsp; • &nbsp; 1920×1080 &nbsp; • &nbsp; 68ms</div></div>
+            <div class="fake-screen rounded-xl h-[330px] border border-slate-800 text-white relative overflow-hidden flex items-center justify-center">
+              <img id="overviewScreenImg" alt="Màn hình thiết bị" class="max-w-full max-h-full object-contain hidden" />
+              <div id="overviewScreenPlaceholder" class="text-center"><div class="text-6xl">🚙</div><div class="mt-3 font-bold">Kết nối ADB để xem màn hình</div></div>
+            </div>
+            <div class="grid grid-cols-6 gap-2 mt-3 text-sm">
+              <button onclick="keyAction('Back')" class="border rounded-lg py-2 hover:bg-slate-50">← Back</button>
+              <button onclick="keyAction('Home')" class="border rounded-lg py-2 hover:bg-slate-50">● Home</button>
+              <button onclick="keyAction('Recent')" class="border rounded-lg py-2 hover:bg-slate-50">□ Recent</button>
+              <button onclick="keyAction('Screenshot')" class="border rounded-lg py-2 hover:bg-slate-50">📷 Screenshot</button>
+              <button onclick="keyAction('Rotate')" class="border rounded-lg py-2 hover:bg-slate-50">↻ Xoay</button>
+              <button onclick="keyAction('Fullscreen')" class="border rounded-lg py-2 hover:bg-slate-50">⛶ Toàn màn hình</button>
+            </div>
+          </div>
 
-        function toggleFolder(contentId, iconId) {
-            const content = document.getElementById(contentId);
-            const icon = document.getElementById(iconId);
-            if (content.classList.contains('hidden')) {
-                content.classList.remove('hidden');
-                icon.classList.remove('-rotate-90');
-            } else {
-                content.classList.add('hidden');
-                icon.classList.add('-rotate-90');
-            }
-        }
+          <div class="grid md:grid-cols-4 gap-3">
+            <button onclick="go('apps')" class="card p-4 text-left hover:-translate-y-0.5 transition"><div class="font-black">▦ Ứng dụng</div><div class="text-xs text-slate-500 mt-1">Cài đặt, gỡ bỏ, trích xuất...</div></button>
+            <button onclick="go('files')" class="card p-4 text-left hover:-translate-y-0.5 transition"><div class="font-black">📁 File Manager</div><div class="text-xs text-slate-500 mt-1">Upload, Download, Xóa...</div></button>
+            <button onclick="go('terminal')" class="card p-4 text-left hover:-translate-y-0.5 transition"><div class="font-black">⌨ ADB Terminal</div><div class="text-xs text-slate-500 mt-1">getprop, pm, am...</div></button>
+            <button onclick="go('logcat')" class="card p-4 text-left hover:-translate-y-0.5 transition"><div class="font-black">☷ Logcat</div><div class="text-xs text-slate-500 mt-1">Xem log hệ thống...</div></button>
+          </div>
 
-        window.onload = loadLibrary;
+          <div class="card overflow-hidden">
+            <div class="px-4 py-3 border-b font-black flex justify-between">Console Log <button onclick="clearLog()" class="text-xs text-slate-500 font-semibold">Xóa log</button></div>
+            <div id="console" class="terminal h-[150px] overflow-auto p-4 text-xs leading-6">
+              <div>[10:24:15] Đang kiểm tra thiết bị...</div>
+              <div>[10:24:16] Đã tìm thấy 1 thiết bị</div>
+              <div>[10:24:16] 192.168.1.120:5555 &nbsp;&nbsp; device</div>
+              <div class="text-green-400">[10:24:18] Kết nối thành công!</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
 
-        async function loadLibrary() {
-            const libraryList = document.getElementById('library-list');
-            try {
-                const res = await fetch(`${API_URL}/api/library`);
-                const result = await res.json();
-                
-                if (result.success && Object.keys(result.data).length > 0) {
-                    let htmlContent = '';
-                    let folderIndex = 0;
-                    
-                    for (const [folderName, files] of Object.entries(result.data)) {
-                        folderIndex++;
-                        const contentId = `folder-content-${folderIndex}`;
-                        const iconId = `folder-icon-${folderIndex}`;
-                        
-                        htmlContent += `
-                            <div class="mt-4 mb-2 flex items-center gap-2 border-b border-gray-200 dark:border-gray-800 pb-2 cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800/50 p-1.5 rounded-lg transition select-none" onclick="toggleFolder('${contentId}', '${iconId}')">
-                                <span id="${iconId}" class="text-gray-400 dark:text-gray-500 text-[10px] transition-transform duration-200 transform -rotate-90">▼</span>
-                                <span class="text-blue-500 dark:text-blue-400 text-lg leading-none">📁</span>
-                                <h4 class="font-black text-gray-700 dark:text-gray-200 text-[13px] uppercase tracking-wider">${folderName}</h4>
-                                <span class="text-[11px] font-bold text-gray-500 dark:text-gray-400 bg-gray-100 dark:bg-gray-800 px-2 py-0.5 rounded-full ml-auto">${files.length} app</span>
-                            </div>
-                        `;
-                        
-                        htmlContent += `<div id="${contentId}" class="hidden space-y-2.5 ml-2">`;
-                        files.forEach(fileName => {
-                            const displayName = fileName.replace('.apk', '').replace('.xapk', '');
-                            htmlContent += `
-                                <div class="flex justify-between items-center p-3.5 border border-gray-100 dark:border-gray-700/50 rounded-xl hover:bg-blue-50 dark:hover:bg-blue-900/10 hover:border-blue-100 dark:hover:border-blue-900/30 transition duration-200 shadow-sm bg-white dark:bg-[#252525]">
-                                    <span class="font-bold text-gray-700 dark:text-gray-300 text-[13.5px] truncate pr-4">${displayName}</span>
-                                    <button onclick="installLibraryApp('${folderName}', '${fileName}', this)" class="shrink-0 px-5 py-1.5 bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300 hover:bg-blue-600 dark:hover:bg-blue-700 hover:text-white rounded-lg text-[13px] font-bold transition shadow-sm">
-                                        Cài đặt
-                                    </button>
-                                </div>
-                            `;
-                        });
-                        htmlContent += `</div>`;
-                    }
-                    libraryList.innerHTML = htmlContent;
-                } else {
-                    libraryList.innerHTML = `<p class="text-sm text-gray-400 dark:text-gray-500 text-center py-6 bg-gray-50 dark:bg-[#181818] rounded-xl border border-dashed border-gray-200 dark:border-gray-800">Chưa có ứng dụng nào. Hãy tạo thư mục và copy file .apk vào thư mục 'apks'.</p>`;
-                }
-            } catch (e) {
-                libraryList.innerHTML = `<p class="text-sm text-red-400 dark:text-red-500 text-center py-4">Vui lòng bật Server (Cửa sổ đen) để tải ứng dụng.</p>`;
-            }
-        }
+    <!-- CONNECT -->
+    <section id="connect" class="section">
+      <div class="grid lg:grid-cols-3 gap-4">
+        <div class="card p-5"><div class="font-black text-lg mb-4">USB ADB</div><p class="text-sm text-slate-500 mb-4">Cắm cáp USB, bật USB Debugging rồi quét thiết bị.</p><button onclick="refreshDevices()" class="w-full py-3 rounded-xl bg-blue-600 text-white font-bold">🔍 Quét thiết bị USB/Wi-Fi</button><div id="devicePicker" class="mt-3 space-y-2"></div></div>
+        <div class="card p-5"><div class="font-black text-lg mb-4">ADB Wi-Fi</div><div class="space-y-3"><input id="wifiIp" class="w-full border rounded-lg px-3 py-2" placeholder="IP thiết bị, VD 192.168.1.120"><input id="wifiPort" value="5555" class="w-full border rounded-lg px-3 py-2" placeholder="Port"><button onclick="connectWifi()" class="w-full py-3 rounded-xl bg-green-600 text-white font-bold">Kết nối qua Wi-Fi</button></div></div>
+        <div class="card p-5"><div class="font-black text-lg mb-4">Wireless Pairing Android 11+</div><div class="space-y-3"><input id="pairIp" class="w-full border rounded-lg px-3 py-2" placeholder="IP thiết bị"><div class="grid grid-cols-2 gap-2"><input id="pairPort" class="border rounded-lg px-3 py-2" placeholder="Pair Port"><input id="pairCode" class="border rounded-lg px-3 py-2" placeholder="Mã 6 số"></div><button onclick="pairWifi()" class="w-full py-3 rounded-xl bg-amber-500 text-white font-bold">Ghép đôi</button></div></div>
+      </div>
+    </section>
 
-        async function installLibraryApp(folder, fileName, btnElement) {
-            const originalText = btnElement.innerText;
-            btnElement.innerText = "Đang cài...";
-            btnElement.disabled = true;
-            btnElement.classList.replace('bg-blue-100', 'bg-gray-200');
-            btnElement.classList.replace('text-blue-700', 'text-gray-500');
-            btnElement.classList.replace('dark:bg-blue-900/50', 'dark:bg-gray-800');
-            btnElement.classList.replace('dark:text-blue-300', 'dark:text-gray-500');
-            btnElement.classList.remove('hover:bg-blue-600', 'hover:text-white', 'dark:hover:bg-blue-700');
+    <!-- SCREEN -->
+    <section id="screen" class="section">
+      <div class="card p-5">
+        <div class="flex justify-between items-center mb-4"><div><div class="font-black text-xl">Điều khiển màn hình</div><div class="text-sm text-slate-500">Ảnh màn hình thật qua ADB. Nhấp để tap, kéo để swipe.</div></div><div class="flex gap-2"><button onclick="startScreen()" class="px-4 py-2 bg-green-600 text-white rounded-lg font-bold">▶ Start</button><button onclick="stopScreen()" class="px-4 py-2 border rounded-lg font-bold">■ Stop</button></div></div>
+        <div class="fake-screen rounded-xl h-[520px] text-white flex items-center justify-center overflow-hidden border border-slate-800"><img id="screenImg" class="max-w-full max-h-full object-contain select-none" draggable="false" alt="Màn hình xe"></div>
+        <div class="grid grid-cols-2 md:grid-cols-8 gap-2 mt-4"><button onclick="keyAction('Back')" class="border rounded-lg py-2">Back</button><button onclick="keyAction('Home')" class="border rounded-lg py-2">Home</button><button onclick="keyAction('Recent')" class="border rounded-lg py-2">Recent</button><button onclick="keyAction('Power')" class="border rounded-lg py-2">Power</button><button onclick="keyAction('Vol-')" class="border rounded-lg py-2">Vol -</button><button onclick="keyAction('Vol+')" class="border rounded-lg py-2">Vol +</button><button onclick="downloadScreenshot()" class="border rounded-lg py-2">Screenshot</button><button onclick="fullscreenScreen()" class="border rounded-lg py-2">Fullscreen</button></div>
+        <div class="flex gap-2 mt-3"><input id="screenText" class="flex-1 border rounded-lg px-3 py-2" placeholder="Nhập chữ gửi lên thiết bị"><button onclick="sendScreenText()" class="bg-blue-600 text-white px-5 rounded-lg font-bold">Gửi</button></div>
+      </div>
+    </section>
 
-            log(`⏳ Đang cài đặt ${fileName}...`);
+    <!-- APPS -->
+    <section id="apps" class="section">
+      <div class="card p-5">
+        <div class="flex flex-wrap gap-3 justify-between items-center mb-4"><div><div class="font-black text-xl">Quản lý ứng dụng</div><div class="text-sm text-slate-500">Ứng dụng trên thiết bị + cài APK/XAPK bên ngoài</div></div><div class="flex gap-2 flex-wrap"><select id="appType" onchange="loadApps()" class="border rounded-lg px-3 py-2"><option value="user">User Apps</option><option value="system">System Apps</option><option value="disabled">Disabled</option><option value="all">Tất cả</option></select><input id="appSearch" oninput="filterApps()" class="border rounded-lg px-3 py-2" placeholder="Tìm package..."><button onclick="loadApps()" class="px-4 py-2 border rounded-lg">↻ Làm mới</button><label class="px-4 py-2 bg-blue-600 text-white rounded-lg font-bold cursor-pointer">+ Cài APK/XAPK<input id="apkInstallInput" type="file" accept=".apk,.xapk,.apks,.zip" class="hidden" onchange="installExternalAPK(this.files[0])"></label></div></div>
+        <div id="appList" class="space-y-3"></div>
+      </div>
+    </section>
 
-            try {
-                const res = await fetch(`${API_URL}/api/install-library`, { 
-                    method: 'POST', 
-                    headers: { 'Content-Type': 'application/json' }, 
-                    body: JSON.stringify({ folder: folder, fileName: fileName }) 
-                });
-                const result = await res.json();
-                
-                if (result.success) {
-                    log(`✅ ${result.message}`);
-                    btnElement.innerText = "Hoàn tất";
-                    btnElement.classList.replace('bg-gray-200', 'bg-green-100');
-                    btnElement.classList.replace('text-gray-500', 'text-green-700');
-                    btnElement.classList.replace('dark:bg-gray-800', 'dark:bg-green-900/50');
-                    btnElement.classList.replace('dark:text-gray-500', 'dark:text-green-400');
-                } else {
-                    log(`❌ Lỗi: ${result.message}`);
-                    btnElement.innerText = originalText;
-                    btnElement.disabled = false;
-                    btnElement.classList.add('hover:bg-blue-600', 'hover:text-white', 'dark:hover:bg-blue-700');
-                }
-            } catch (e) {
-                log(`❌ Lỗi API Cài đặt: Chưa kết nối Server`);
-                btnElement.innerText = originalText;
-                btnElement.disabled = false;
-                btnElement.classList.add('hover:bg-blue-600', 'hover:text-white', 'dark:hover:bg-blue-700');
-            }
-        }
+    <!-- FILES -->
+    <section id="files" class="section">
+      <div class="card p-5">
+        <div class="flex flex-wrap justify-between items-center gap-3 mb-4"><div><div class="font-black text-xl">File Manager</div><div id="currentPathLabel" class="text-sm text-slate-500">/sdcard/Download</div></div><div class="flex gap-2"><button onclick="goParentDir()" class="px-4 py-2 border rounded-lg font-bold">⬆ Thư mục cha</button><button onclick="createFolder()" class="px-4 py-2 border rounded-lg font-bold">+ Thư mục</button><label class="px-4 py-2 bg-blue-600 text-white rounded-lg font-bold cursor-pointer">⬆ Upload<input type="file" multiple class="hidden" onchange="showUploads(this.files)"></label></div></div>
+        <div class="border rounded-xl overflow-hidden"><div class="grid grid-cols-[1fr_120px_160px] bg-slate-50 px-4 py-3 text-xs font-bold text-slate-500"><div>Tên</div><div>Kích thước</div><div>Thao tác</div></div><div id="fileRows"></div></div>
+      </div>
+    </section>
 
-        async function installUploadAPK() {
-            const fileInput = document.getElementById('apk-file');
-            const btn = document.getElementById('install-btn');
-            
-            if (fileInput.files.length === 0) return log('❌ Vui lòng chọn ít nhất một file!');
+    <!-- TERMINAL -->
+    <section id="terminal" class="section">
+      <div class="card overflow-hidden">
+        <div class="px-5 py-4 border-b flex justify-between"><div><div class="font-black text-xl">ADB Terminal</div><div class="text-sm text-slate-500">ADB Shell thật trên thiết bị đang chọn</div></div><div class="flex gap-2"><button onclick="quickCmd('getprop')" class="border rounded-lg px-3 text-xs">getprop</button><button onclick="quickCmd('pm list packages -3')" class="border rounded-lg px-3 text-xs">packages</button><button onclick="quickCmd('wm size')" class="border rounded-lg px-3 text-xs">resolution</button></div></div>
+        <div id="terminalOut" class="terminal h-[430px] overflow-auto p-5 text-sm leading-7"><div>GConnect ADB Shell</div><div>geely:/ $ <span class="text-slate-400">ready</span></div></div>
+        <div class="p-3 bg-slate-50 border-t flex gap-2"><input id="terminalInput" onkeydown="if(event.key==='Enter')runTerminal()" class="flex-1 border rounded-lg px-3 py-2 font-mono" placeholder="Nhập lệnh, ví dụ: getprop ro.product.model"><button onclick="runTerminal()" class="bg-blue-600 text-white rounded-lg px-5 font-bold">Run</button></div>
+      </div>
+    </section>
 
-            const files = fileInput.files;
-            const totalFiles = files.length;
-            btn.disabled = true;
-            btn.classList.replace('bg-blue-600', 'bg-gray-400');
-            btn.classList.replace('dark:bg-blue-700', 'dark:bg-gray-600');
+    <!-- DEVICE -->
+    <section id="device" class="section">
+      <div class="grid md:grid-cols-2 gap-4">
+        <div class="card p-5"><div class="font-black text-xl mb-4">Thông tin phần cứng</div><div class="space-y-3 text-sm" id="deviceInfo"></div></div>
+        <div class="card p-5"><div class="font-black text-xl mb-4">ADB / Network</div><div id="adbInfo" class="space-y-3 text-sm"><div class="text-slate-500">Chưa có dữ liệu.</div></div></div>
+      </div>
+    </section>
 
-            log(`🔄 Bắt đầu tiến trình cài đặt (${totalFiles} file ngoài)...`);
+    <!-- LOGCAT -->
+    <section id="logcat" class="section">
+      <div class="card overflow-hidden"><div class="px-5 py-4 border-b flex flex-wrap gap-3 justify-between items-center"><div><div class="font-black text-xl">Logcat</div><div class="text-sm text-slate-500">Theo dõi log hệ thống</div></div><div class="flex gap-2"><input id="logFilter" oninput="renderLogcat()" class="border rounded-lg px-3 py-2" placeholder="Lọc theo từ khóa"><button onclick="toggleLogcat()" id="logBtn" class="px-4 py-2 bg-green-600 text-white rounded-lg font-bold">▶ Start</button></div></div><div id="logcatOut" class="terminal h-[520px] overflow-auto p-4 text-xs leading-6"></div></div>
+    </section>
 
-            for (let i = 0; i < totalFiles; i++) {
-                const file = files[i];
-                const formData = new FormData();
-                formData.append('apkFile', file);
+    <!-- TOOLS -->
+    <section id="tools" class="section">
+      <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-4" id="toolGrid"></div>
+    </section>
 
-                btn.innerHTML = `⏳ Đang cài (${i + 1}/${totalFiles})...`;
-                log(`⏳ [${i + 1}/${totalFiles}] Đang xử lý: ${file.name}`);
+    <!-- LIBRARY -->
+    <section id="library" class="section">
+      <div class="card p-5 mb-4">
+        <div class="flex flex-wrap justify-between gap-3 mb-4">
+          <div>
+            <div class="font-black text-xl">Kho ứng dụng</div>
+            <div class="text-sm text-slate-500">Tải ứng dụng về máy hoặc cài trực tiếp lên xe.</div>
+          </div>
+          <div class="flex gap-2 flex-wrap">
+            <button onclick="toggleAdminMode()" id="adminToggleBtn" class="border rounded-lg px-4 py-2 font-bold">🔐 Chế độ Admin</button>
+            <button onclick="loadLibrary()" class="border rounded-lg px-4 py-2">↻ Làm mới</button>
+          </div>
+        </div>
 
-                try {
-                    const res = await fetch(`${API_URL}/api/install-apk`, { method: 'POST', body: formData });
-                    const result = await res.json();
-                    
-                    if (result.success) log(`✅ [${i + 1}/${totalFiles}] Đã cài thành công!`);
-                    else log(`❌ [${i + 1}/${totalFiles}] Lỗi: ${result.message}`);
-                } catch (e) {
-                    log(`❌ [${i + 1}/${totalFiles}] Lỗi API: Chưa kết nối Server`);
-                }
-            }
+        <div id="adminPanel" class="hidden bg-amber-50 border border-amber-200 rounded-xl p-4 mb-5">
+          <div class="flex items-center justify-between gap-3 mb-3 flex-wrap">
+            <div>
+              <div class="font-black text-amber-900">🛠 Bảng quản trị kho ứng dụng</div>
+              <div class="text-xs text-amber-700 mt-1">Thêm ứng dụng và link tải riêng. Link chỉ hiển thị trong chế độ Admin và được lưu trong config/apps.json.</div>
+            </div>
+            <div class="text-xs text-amber-700 bg-white/70 border border-amber-200 px-3 py-1 rounded-lg">Mật khẩu mặc định: <b>admin123</b> — nên đổi trong config/settings.json</div>
+          </div>
+          <div class="grid lg:grid-cols-2 gap-3">
+            <input id="adminAppName" class="border rounded-lg px-3 py-2 bg-white" placeholder="Tên ứng dụng">
+            <input id="adminAppCategory" class="border rounded-lg px-3 py-2 bg-white" placeholder="Danh mục (VD: Bản đồ, Giải trí)">
+            <input id="adminAppSource" class="border rounded-lg px-3 py-2 bg-white" placeholder="Nguồn tải (VD: GitHub Releases, URL trực tiếp, Kho local)">
+            <input id="adminAppUrl" class="border rounded-lg px-3 py-2 bg-white" placeholder="https://domain.com/app.apk">
+          </div>
+          <textarea id="adminAppNote" class="border rounded-lg px-3 py-2 bg-white mt-3 w-full min-h-[88px]" placeholder="Ghi chú thêm (tuỳ chọn)"></textarea>
+          <div class="flex gap-2 mt-3 flex-wrap">
+            <button onclick="adminAddApp()" class="bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg px-5 py-2">+ Thêm ứng dụng</button>
+            <button onclick="resetCustomApps()" class="bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 font-bold rounded-lg px-5 py-2">Xoá app riêng</button>
+          </div>
+        </div>
 
-            log(`🎉 Hoàn tất cài đặt file ngoài!`);
-            btn.innerHTML = '🚀 Tiến hành cài đặt file';
-            btn.disabled = false;
-            btn.classList.replace('bg-gray-400', 'bg-blue-600');
-            btn.classList.replace('dark:bg-gray-600', 'dark:bg-blue-700');
-            fileInput.value = ''; 
-        }
+        <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4" id="libraryGrid"></div>
+      </div>
+    </section>
+  </main>
+</div>
 
-        async function checkADB() {
-            log('Đang kiểm tra...');
-            try {
-                const res = await fetch(`${API_URL}/api/check`);
-                const result = await res.json();
-                if(result.success) log(result.data.replace(/\n/g, '<br>'));
-                else log('Lỗi: ' + result.message);
-            } catch (e) { log('❌ Lỗi API: Chưa kết nối Server'); }
-        }
+<div id="toast" class="toast bg-slate-900 text-white px-4 py-3 rounded-xl shadow-2xl text-sm"></div>
 
-        async function disconnectAllADB() {
-            log('🔌 Đang ngắt toàn bộ kết nối hiện tại...');
-            try {
-                const res = await fetch(`${API_URL}/api/disconnect-all`);
-                const result = await res.json();
-                if(result.success) {
-                    log(`✅ Đã ngắt kết nối thành công!`);
-                    log(result.message.replace(/\n/g, '<br>'));
-                } else {
-                    log(`❌ Lỗi: ${result.message}`);
-                }
-            } catch (e) { log('❌ Lỗi API: Chưa kết nối Server'); }
-        }
+<script>
+const API='';
+let currentConn='wifi', apps=[], filteredApps=[], currentPath='/sdcard/Download', logRunning=false, logTimer=null, screenTimer=null, screenDrag=null, adminToken='';
 
-        async function pairADB() {
-            const ip = document.getElementById('ip-pair').value;
-            const port = document.getElementById('port-pair').value;
-            const code = document.getElementById('code-pair').value;
-            if(!ip || !port || !code) return log('❌ Vui lòng nhập đủ thông tin Ghép đôi!');
-            log(`Đang ghép đôi tới ${ip}:${port}...`);
-            try {
-                const res = await fetch(`${API_URL}/api/pair`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ip, port, code }) });
-                const result = await res.json();
-                log(result.message);
-            } catch (e) { log('❌ Lỗi API: Chưa kết nối Server'); }
-        }
+function now(){return new Date().toLocaleTimeString('vi-VN',{hour12:false})}
+function addLog(msg,color=''){const c=document.getElementById('console'); if(!c)return; c.insertAdjacentHTML('beforeend',`<div class="${color}">[${now()}] ${escapeHtml(String(msg))}</div>`); c.scrollTop=c.scrollHeight}
+function clearLog(){document.getElementById('console').innerHTML=''}
+function demoMsg(m){const t=document.getElementById('toast');t.textContent=m;t.classList.add('show');clearTimeout(window.__tt);window.__tt=setTimeout(()=>t.classList.remove('show'),2500)}
+function escapeHtml(s=''){return String(s).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[m]))}
+async function api(path,opt={}){const res=await fetch(path,opt);let data;try{data=await res.json()}catch{throw new Error(`HTTP ${res.status}`)};if(!res.ok||data.success===false)throw new Error(data.message||`HTTP ${res.status}`);return data}
+async function post(path,obj,headers={}){return api(path,{method:'POST',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(obj)})}
+function go(id){document.querySelectorAll('.section').forEach(s=>s.classList.remove('active'));document.getElementById(id).classList.add('active');document.querySelectorAll('.nav-btn').forEach(b=>b.classList.toggle('active',b.dataset.target===id));window.scrollTo({top:0,behavior:'smooth'});if(id==='apps')loadApps();if(id==='files')loadFiles();if(id==='device')loadDeviceInfo();if(id==='library')loadLibrary();if(id==='screen')startScreen()}
+document.querySelectorAll('.nav-btn').forEach(btn=>btn.addEventListener('click',()=>go(btn.dataset.target)));
+document.querySelectorAll('.conn-tab').forEach(btn=>btn.addEventListener('click',()=>setConnMode(btn.dataset.mode,btn)));
 
-        async function connectADB() {
-            const ip = document.getElementById('ip-connect').value;
-            const port = document.getElementById('port-connect').value;
-            if(!ip || !port) return log('❌ Vui lòng nhập IP và Port Kết nối!');
-            log(`Đang kết nối tới ${ip}:${port}...`);
-            try {
-                const res = await fetch(`${API_URL}/api/connect`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ip, port }) });
-                const result = await res.json();
-                log(result.message);
-            } catch (e) { log('❌ Lỗi API: Chưa kết nối Server'); }
-        }
-    </script>
-    <!-- ĐOẠN SCRIPT CHỐNG F12 VÀ CHUỘT PHẢI -->
-    <script>
-        // 1. Vô hiệu hóa Menu chuột phải
-        document.addEventListener('contextmenu', function(e) {
-            e.preventDefault();
-        });
+function setConnMode(mode,btn){currentConn=mode;document.querySelectorAll('.conn-tab').forEach(b=>b.classList.remove('active'));btn.classList.add('active');const el=document.getElementById('conn-fields');if(mode==='usb')el.innerHTML='<div class="col-span-2 text-sm bg-slate-50 border rounded-lg p-3">Cắm cáp USB rồi bấm Kết nối để quét và chọn thiết bị.</div>';if(mode==='wifi')el.innerHTML='<div><label class="text-xs text-slate-500">IP thiết bị</label><input id="ip" class="w-full border rounded-lg px-3 py-2 mt-1" placeholder="192.168.1.120"></div><div><label class="text-xs text-slate-500">Port</label><input id="port" value="5555" class="w-full border rounded-lg px-3 py-2 mt-1"></div>';if(mode==='pair')el.innerHTML='<div><label class="text-xs text-slate-500">IP thiết bị</label><input id="ip" class="w-full border rounded-lg px-3 py-2 mt-1" placeholder="192.168.1.120"></div><div><label class="text-xs text-slate-500">Pair Port / Code</label><div class="flex gap-1"><input id="port" class="w-1/2 border rounded-lg px-2 py-2 mt-1" placeholder="37125"><input id="pairCodeQuick" class="w-1/2 border rounded-lg px-2 py-2 mt-1" placeholder="123456"></div></div>'}
+async function demoConnect(){try{if(currentConn==='usb'){await refreshDevices();return}const ip=document.getElementById('ip')?.value.trim(),port=document.getElementById('port')?.value.trim();if(currentConn==='pair'){const code=document.getElementById('pairCodeQuick')?.value.trim();const r=await post('/api/pair',{IP:ip,Port:port,Code:code});addLog(r.message||'Pair thành công','text-green-400');demoMsg('Ghép đôi thành công');return}const r=await post('/api/connect',{IP:ip,Port:port});addLog(r.message||'Kết nối thành công','text-green-400');document.getElementById('connect-result').textContent='✅ '+(r.message||'Kết nối thành công');await refreshDevices();await loadDeviceInfo();startOverviewScreen()}catch(e){addLog(e.message,'text-red-400');demoMsg('Lỗi: '+e.message)}}
+async function demoDisconnect(){try{const r=await api('/api/disconnect-all');addLog(r.message||'Đã ngắt','text-amber-300');setOffline();demoMsg('Đã ngắt toàn bộ ADB')}catch(e){demoMsg(e.message)}}
+async function connectWifi(){try{const r=await post('/api/connect',{IP:document.getElementById('wifiIp').value.trim(),Port:document.getElementById('wifiPort').value.trim()});demoMsg(r.message||'Đã kết nối');await refreshDevices();await loadDeviceInfo()}catch(e){demoMsg(e.message)}}
+async function pairWifi(){try{const r=await post('/api/pair',{IP:document.getElementById('pairIp').value.trim(),Port:document.getElementById('pairPort').value.trim(),Code:document.getElementById('pairCode').value.trim()});demoMsg(r.message||'Ghép đôi thành công')}catch(e){demoMsg(e.message)}}
+async function refreshDevices(){try{const r=await api('/api/devices'),d=r.data.devices||[],active=r.data.active||'';const box=document.getElementById('devicePicker');if(box)box.innerHTML=d.length?d.map(x=>`<button onclick="selectDevice('${escapeHtml(x.serial)}')" class="w-full text-left border rounded-lg px-3 py-2 ${x.serial===active?'bg-green-50 border-green-300':''}"><b>${escapeHtml(x.serial)}</b><div class="text-xs text-slate-500">${escapeHtml(x.state)} ${escapeHtml(x.detail||'')}</div></button>`).join(''):'<div class="text-sm text-slate-500">Không tìm thấy thiết bị.</div>';if(active){setOnline(active)}else if(d.length===1){await selectDevice(d[0].serial)}return d}catch(e){addLog(e.message,'text-red-400');return[]}}
+async function selectDevice(serial){try{await post('/api/device/select',{serial});setOnline(serial);demoMsg('Đã chọn '+serial);await loadDeviceInfo();startOverviewScreen()}catch(e){demoMsg(e.message)}}
+function setOnline(serial){document.getElementById('statusSerial').textContent=serial;document.getElementById('statusLamp').className='w-10 h-10 rounded-full bg-green-500';document.getElementById('statusState').className='font-bold text-green-600 flex items-center gap-2';document.getElementById('statusState').textContent='● Online'}
+function setOffline(){document.getElementById('statusSerial').textContent='Chưa kết nối';document.getElementById('statusLamp').className='w-10 h-10 rounded-full bg-slate-400';document.getElementById('statusState').className='font-bold text-slate-500 flex items-center gap-2';document.getElementById('statusState').textContent='● Offline'}
 
-        // 2. Chặn các tổ hợp phím tắt mở Developer Tools
-        document.addEventListener('keydown', function(e) {
-            // Chặn phím F12
-            if (e.key === 'F12' || e.keyCode === 123) {
-                e.preventDefault();
-                return false;
-            }
-            // Chặn Ctrl + Shift + I (Mở DevTools)
-            if (e.ctrlKey && e.shiftKey && (e.key === 'I' || e.key === 'i' || e.keyCode === 73)) {
-                e.preventDefault();
-                return false;
-            }
-            // Chặn Ctrl + Shift + J (Mở Console)
-            if (e.ctrlKey && e.shiftKey && (e.key === 'J' || e.key === 'j' || e.keyCode === 74)) {
-                e.preventDefault();
-                return false;
-            }
-            // Chặn Ctrl + Shift + C (Mở Element Inspector)
-            if (e.ctrlKey && e.shiftKey && (e.key === 'C' || e.key === 'c' || e.keyCode === 67)) {
-                e.preventDefault();
-                return false;
-            }
-            // Chặn Ctrl + U (Xem Source Code)
-            if (e.ctrlKey && (e.key === 'U' || e.key === 'u' || e.keyCode === 85)) {
-                e.preventDefault();
-                return false;
-            }
-        });
+async function loadDeviceInfo(){try{const r=await api('/api/device-info'),d=r.data||{};if(d.serial)setOnline(d.serial);document.getElementById('statusModel').textContent='🚙 '+(d.model||'--');document.getElementById('statusAndroid').textContent='🤖 Android '+(d.android||'--');document.getElementById('statusResolution').textContent='🖥 '+String(d.resolution||'--').replace('Physical size:','').trim();const rows=[['Model',d.model],['Hãng',d.manufacturer],['Android',d.android],['SDK',d.sdk],['CPU/Platform',d.cpu],['RAM',d.memory],['Bộ nhớ',d.storage],['Độ phân giải',d.resolution],['Mật độ',d.density],['Build',d.build],['ADB',d.serial]];const h=rows.map(x=>`<div class="flex justify-between gap-3 border-b pb-2"><span class="text-slate-500">${escapeHtml(x[0])}</span><b class="text-right break-all">${escapeHtml(x[1]||'--')}</b></div>`).join('');document.getElementById('deviceInfo').innerHTML=h;document.getElementById('overviewDeviceInfo').innerHTML=h;document.getElementById('adbInfo').innerHTML=`<div class="flex justify-between border-b pb-2"><span class="text-slate-500">Serial</span><b>${escapeHtml(d.serial||'--')}</b></div><div class="flex justify-between"><span class="text-slate-500">Trạng thái</span><b class="text-green-600">device</b></div>`}catch(e){addLog('Device info: '+e.message,'text-red-400')}}
 
-        // 3. Thủ thuật "Bẫy Console" - Làm đứng máy nếu cố tình dùng thủ thuật mở Console
-        const consoleTrap = new Function("debugger");
-        setInterval(consoleTrap, 100);
-    </script>
+async function loadApps(){try{const type=document.getElementById('appType')?.value||'user',r=await api('/api/apps?type='+encodeURIComponent(type));apps=(r.data||[]).map(p=>({pkg:p}));filterApps()}catch(e){document.getElementById('appList').innerHTML=`<div class="text-red-600">${escapeHtml(e.message)}</div>`}}
+function filterApps(){const q=(document.getElementById('appSearch')?.value||'').toLowerCase();filteredApps=apps.filter(a=>a.pkg.toLowerCase().includes(q));renderApps()}
+function renderApps(){document.getElementById('appList').innerHTML=filteredApps.length?filteredApps.map(a=>`<div class="border rounded-xl p-4 flex flex-wrap gap-3 items-center justify-between"><div><div class="font-bold">${escapeHtml(a.pkg)}</div><div class="text-xs text-slate-500">Android package</div></div><div class="flex flex-wrap gap-2 text-xs"><button onclick="appAct('${a.pkg}','start')" class="px-3 py-2 bg-green-50 text-green-700 rounded-lg">Mở</button><button onclick="appAct('${a.pkg}','stop')" class="px-3 py-2 bg-amber-50 text-amber-700 rounded-lg">Dừng</button><button onclick="appAct('${a.pkg}','clear')" class="px-3 py-2 bg-slate-100 rounded-lg">Clear Data</button><button onclick="extractAPK('${a.pkg}')" class="px-3 py-2 bg-blue-50 text-blue-700 rounded-lg">APK ↓</button><button onclick="appAct('${a.pkg}','disable')" class="px-3 py-2 bg-purple-50 text-purple-700 rounded-lg">Disable</button><button onclick="appAct('${a.pkg}','enable')" class="px-3 py-2 bg-cyan-50 text-cyan-700 rounded-lg">Enable</button><button onclick="appAct('${a.pkg}','uninstall')" class="px-3 py-2 bg-red-50 text-red-700 rounded-lg">Gỡ</button></div></div>`).join(''):'<div class="text-slate-500">Không có ứng dụng phù hợp.</div>'}
+async function appAct(pkg,action){if((action==='clear'||action==='uninstall'||action==='disable')&&!confirm(`${action} ${pkg}?`))return;try{const r=await post('/api/apps/action',{Package:pkg,Action:action});demoMsg(r.message||'Hoàn tất');addLog(`${action}: ${pkg}`);await loadApps()}catch(e){demoMsg(e.message)}}
+function extractAPK(pkg){window.location='/api/apps/extract?package='+encodeURIComponent(pkg)}
+async function installExternalAPK(file){if(!file)return;const fd=new FormData();fd.append('apkFile',file);demoMsg('Đang cài '+file.name+'...');try{const r=await api('/api/install-apk',{method:'POST',body:fd});demoMsg(r.message||'Cài đặt thành công');addLog('Cài '+file.name,'text-green-400');await loadApps()}catch(e){demoMsg('Lỗi: '+e.message)}finally{document.getElementById('apkInstallInput').value=''}}
+
+function fmtSize(n){n=Number(n||0);if(n<1024)return n+' B';if(n<1048576)return (n/1024).toFixed(1)+' KB';return (n/1048576).toFixed(1)+' MB'}
+async function loadFiles(path=currentPath){currentPath=path;document.getElementById('currentPathLabel').textContent=currentPath;try{const r=await api('/api/files?path='+encodeURIComponent(currentPath)),items=r.data.items||[];document.getElementById('fileRows').innerHTML=items.length?items.map(f=>`<div class="grid grid-cols-[1fr_120px_160px] px-4 py-3 border-t items-center text-sm"><div class="truncate">${f.dir?'📁':'📄'} <button class="font-bold ${f.dir?'text-blue-700':''}" onclick="${f.dir?`loadFiles('${jsq(f.path)}')`:'void(0)'}">${escapeHtml(f.name)}</button></div><div class="text-slate-500">${f.dir?'—':fmtSize(f.size)}</div><div class="flex gap-2">${f.dir?'':`<button onclick="downloadFile('${jsq(f.path)}')" class="text-blue-600">Tải</button>`}<button onclick="deleteFile('${jsq(f.path)}')" class="text-red-600">Xóa</button></div></div>`).join(''):'<div class="p-4 text-slate-500">Thư mục trống.</div>'}catch(e){document.getElementById('fileRows').innerHTML=`<div class="p-4 text-red-600">${escapeHtml(e.message)}</div>`}}
+function jsq(s){return String(s).replace(/\\/g,'\\\\').replace(/'/g,"\\'")}
+function goParentDir(){if(currentPath==='/sdcard')return;let p=currentPath.replace(/\/$/,'').split('/');p.pop();let n=p.join('/')||'/sdcard';if(!n.startsWith('/sdcard')&&!n.startsWith('/storage/emulated/0'))n='/sdcard';loadFiles(n)}
+async function showUploads(list){for(const f of [...list]){const fd=new FormData();fd.append('file',f);fd.append('path',currentPath);try{demoMsg('Đang upload '+f.name);await api('/api/files/upload',{method:'POST',body:fd})}catch(e){demoMsg(e.message);break}}await loadFiles()}
+function downloadFile(path){window.location='/api/files/download?path='+encodeURIComponent(path)}
+async function deleteFile(path){if(!confirm('Xóa '+path+'?'))return;try{await post('/api/files/delete',{path});await loadFiles()}catch(e){demoMsg(e.message)}}
+async function createFolder(){const n=prompt('Tên thư mục mới:');if(!n)return;try{await post('/api/files/mkdir',{path:currentPath.replace(/\/$/,'')+'/'+n});await loadFiles()}catch(e){demoMsg(e.message)}}
+
+function quickCmd(c){document.getElementById('terminalInput').value=c;runTerminal()}
+async function runTerminal(){const input=document.getElementById('terminalInput'),out=document.getElementById('terminalOut'),cmd=input.value.trim();if(!cmd)return;out.insertAdjacentHTML('beforeend',`<div class="mt-2 text-white">geely:/ $ ${escapeHtml(cmd)}</div>`);input.value='';try{const r=await post('/api/shell',{command:cmd});out.insertAdjacentHTML('beforeend',`<div class="whitespace-pre-wrap">${escapeHtml(r.data||'')}</div>`)}catch(e){out.insertAdjacentHTML('beforeend',`<div class="text-red-400">${escapeHtml(e.message)}</div>`)}out.scrollTop=out.scrollHeight}
+
+async function refreshLogcat(){try{const r=await api('/api/logcat?lines=250');window._logText=String(r.data||'');renderLogcat()}catch(e){document.getElementById('logcatOut').textContent=e.message}}
+function renderLogcat(){const q=(document.getElementById('logFilter')?.value||'').toLowerCase();document.getElementById('logcatOut').textContent=(window._logText||'').split('\n').filter(x=>x.toLowerCase().includes(q)).join('\n')}
+function toggleLogcat(){logRunning=!logRunning;const b=document.getElementById('logBtn');b.textContent=logRunning?'■ Stop':'▶ Start';b.className=logRunning?'px-4 py-2 bg-red-600 text-white rounded-lg font-bold':'px-4 py-2 bg-green-600 text-white rounded-lg font-bold';if(logRunning){refreshLogcat();logTimer=setInterval(refreshLogcat,2500)}else clearInterval(logTimer)}
+
+function updateScreen(img){img.src='/api/screen/frame?t='+Date.now()}
+function startScreen(){stopScreen();const img=document.getElementById('screenImg');updateScreen(img);screenTimer=setInterval(()=>updateScreen(img),900)}
+function stopScreen(){if(screenTimer){clearInterval(screenTimer);screenTimer=null}}
+function startOverviewScreen(){const img=document.getElementById('overviewScreenImg');if(!img)return;img.classList.remove('hidden');document.getElementById('overviewScreenPlaceholder').classList.add('hidden');updateScreen(img);setInterval(()=>{if(document.getElementById('overview').classList.contains('active'))updateScreen(img)},2200)}
+async function keyAction(k){if(k==='Screenshot'){downloadScreenshot();return}if(k==='Fullscreen'){fullscreenScreen();return}if(k==='Rotate'){demoMsg('Xoay màn hình tùy thiết bị; dùng Terminal nếu cần.');return}try{await post('/api/screen/key',{key:k});demoMsg('Đã gửi '+k)}catch(e){demoMsg(e.message)}}
+function downloadScreenshot(){window.location='/api/screen/frame?download=1&t='+Date.now()}
+function fullscreenScreen(){document.getElementById('screenImg')?.requestFullscreen?.()}
+async function sendScreenText(){const t=document.getElementById('screenText').value;if(!t)return;try{await post('/api/screen/text',{text:t});demoMsg('Đã gửi văn bản')}catch(e){demoMsg(e.message)}}
+function attachScreenGestures(){const img=document.getElementById('screenImg');if(!img)return;const pos=e=>{const r=img.getBoundingClientRect(),w=img.naturalWidth||1920,h=img.naturalHeight||1080;return{x:Math.round((e.clientX-r.left)*w/r.width),y:Math.round((e.clientY-r.top)*h/r.height)}};img.addEventListener('mousedown',e=>screenDrag={...pos(e),t:Date.now()});img.addEventListener('mouseup',async e=>{if(!screenDrag)return;const p=pos(e),d=Date.now()-screenDrag.t,dx=Math.abs(p.x-screenDrag.x),dy=Math.abs(p.y-screenDrag.y),s=screenDrag;screenDrag=null;try{if(dx<15&&dy<15)await post('/api/screen/tap',{X:p.x,Y:p.y});else await post('/api/screen/swipe',{X1:s.x,Y1:s.y,X2:p.x,Y2:p.y,Duration:Math.max(100,Math.min(1500,d))})}catch(err){demoMsg(err.message)}})}
+
+const tools=[['🔄','Reboot','Khởi động lại thiết bị','reboot'],['📡','Restart ADB','Khởi động lại ADB trên PC','restart-adb'],['📷','Screenshot','Chụp màn hình','screenshot'],['🏠','Home','Về màn hình chính','Home'],['←','Back','Quay lại','Back'],['▢','Recent','Đa nhiệm','Recent'],['🔊','Volume +','Tăng âm lượng','Vol+'],['🔉','Volume -','Giảm âm lượng','Vol-']];
+function renderTools(){document.getElementById('toolGrid').innerHTML=tools.map(t=>`<button onclick="toolAction('${t[3]}')" class="card p-5 text-left hover:-translate-y-1 transition"><div class="text-3xl mb-3">${t[0]}</div><div class="font-black">${t[1]}</div><div class="text-xs text-slate-500 mt-1">${t[2]}</div></button>`).join('')}
+async function toolAction(a){try{if(a==='screenshot'){downloadScreenshot();return}if(['Home','Back','Recent','Vol+','Vol-'].includes(a)){await keyAction(a);return}const r=await api('/api/tools/'+a,{method:'POST'});demoMsg(r.message||'Hoàn tất')}catch(e){demoMsg(e.message)}}
+
+async function loadLibrary(){try{const r=await api('/api/library/remote');renderLibrary(r.data||[])}catch(e){document.getElementById('libraryGrid').innerHTML=`<div class="text-red-600">${escapeHtml(e.message)}</div>`}}
+function renderLibrary(items){document.getElementById('libraryGrid').innerHTML=items.length?items.map(x=>`<div class="border rounded-xl p-4 bg-white hover:shadow-md transition"><div class="font-black">${escapeHtml(x.name)}</div><div class="text-xs text-slate-500 mt-1">${escapeHtml(x.category||'Chưa phân loại')}</div>${x.note?`<div class="text-xs text-slate-500 mt-2">${escapeHtml(x.note)}</div>`:''}<div class="mt-4 grid grid-cols-2 gap-2"><button onclick="downloadLibrary('${jsq(x.id)}')" class="border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-700 py-2.5 rounded-lg font-bold text-sm">⬇ Tải về</button><button onclick="installLibrary('${jsq(x.id)}')" class="bg-blue-600 hover:bg-blue-700 text-white py-2.5 rounded-lg font-bold text-sm">🚀 Cài đặt</button></div></div>`).join(''):'<div class="text-slate-500">Kho ứng dụng chưa có app. Bật Admin để thêm.</div>'}
+function downloadLibrary(id){window.location='/api/library/download?id='+encodeURIComponent(id)}
+async function installLibrary(id){try{demoMsg('Đang tải và cài đặt...');const r=await post('/api/library/install',{id});demoMsg(r.message||'Cài thành công')}catch(e){demoMsg('Lỗi: '+e.message)}}
+async function toggleAdminMode(){if(adminToken){adminToken='';document.getElementById('adminPanel').classList.add('hidden');document.getElementById('adminToggleBtn').textContent='🔐 Chế độ Admin';loadLibrary();return}const password=prompt('Nhập mật khẩu Admin:');if(!password)return;try{const r=await post('/api/admin/login',{password});adminToken=r.data.token;document.getElementById('adminPanel').classList.remove('hidden');document.getElementById('adminToggleBtn').textContent='🔓 Tắt Admin';await loadAdminApps();demoMsg('Đã bật Admin')}catch(e){demoMsg(e.message)}}
+async function loadAdminApps(){if(!adminToken)return;try{const r=await api('/api/admin/apps',{headers:{'X-Admin-Token':adminToken}});const items=r.data||[];document.getElementById('libraryGrid').innerHTML=items.length?items.map(x=>`<div class="border rounded-xl p-4 bg-amber-50"><div class="font-black">${escapeHtml(x.name)}</div><div class="text-xs mt-1">${escapeHtml(x.category||'')}</div><div class="text-[11px] mt-3 bg-white border rounded p-2 break-all"><b>Link:</b> ${escapeHtml(x.url||'(chưa có link)')}</div><div class="grid grid-cols-2 gap-2 mt-3"><button onclick="fillAdmin('${jsq(x.id)}')" class="border rounded-lg py-2">Sửa</button><button onclick="deleteAdmin('${jsq(x.id)}')" class="border border-red-200 text-red-700 rounded-lg py-2">Xóa</button></div></div>`).join(''):'<div class="text-slate-500">Chưa có ứng dụng.</div>';window._adminApps=items}catch(e){demoMsg(e.message)}}
+function fillAdmin(id){const x=(window._adminApps||[]).find(a=>a.id===id);if(!x)return;document.getElementById('adminAppName').value=x.name||'';document.getElementById('adminAppCategory').value=x.category||'';document.getElementById('adminAppSource').value=x.source||'';document.getElementById('adminAppUrl').value=x.url||'';document.getElementById('adminAppNote').value=x.note||'';document.getElementById('adminAppName').dataset.id=x.id}
+async function adminAddApp(){if(!adminToken)return demoMsg('Hãy bật Admin');const name=document.getElementById('adminAppName'),obj={id:name.dataset.id||'',name:name.value.trim(),category:document.getElementById('adminAppCategory').value.trim(),source:document.getElementById('adminAppSource').value.trim(),url:document.getElementById('adminAppUrl').value.trim(),note:document.getElementById('adminAppNote').value.trim()};try{await api('/api/admin/apps',{method:'POST',headers:{'Content-Type':'application/json','X-Admin-Token':adminToken},body:JSON.stringify(obj)});name.dataset.id='';['adminAppName','adminAppCategory','adminAppSource','adminAppUrl','adminAppNote'].forEach(id=>document.getElementById(id).value='');demoMsg('Đã lưu ứng dụng');await loadAdminApps()}catch(e){demoMsg(e.message)}}
+async function deleteAdmin(id){if(!confirm('Xóa app này?'))return;try{await api('/api/admin/apps?id='+encodeURIComponent(id),{method:'DELETE',headers:{'X-Admin-Token':adminToken}});await loadAdminApps()}catch(e){demoMsg(e.message)}}
+async function resetCustomApps(){if(!adminToken)return;if(!confirm('Xóa toàn bộ ứng dụng khỏi kho?'))return;for(const x of [...(window._adminApps||[])])await deleteAdmin(x.id)}
+function copySTK(){navigator.clipboard?.writeText('67777777778');demoMsg('Đã sao chép STK 67777777778')}
+
+window.addEventListener('load',async()=>{renderTools();attachScreenGestures();const ds=await refreshDevices();if(ds.length)await loadDeviceInfo();await loadLibrary();startOverviewScreen()});
+</script>
 </body>
 </html>
