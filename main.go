@@ -1261,6 +1261,7 @@ func remoteDownloadName(resp *http.Response, rawURL string) string {
 			if n := safeFileName(params["filename"]); n != "" && n != "file" {
 				return n
 			}
+		}
 	}
 	u, _ := url.Parse(rawURL)
 	name := safeFileName(filepath.Base(u.Path))
