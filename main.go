@@ -1426,6 +1426,48 @@ func handleLibraryCacheStatus(w http.ResponseWriter, r *http.Request) {
 	jsonOK(w, libraryJobSnapshot(id))
 }
 
+func installCachedLibraryPackage(ctx context.Context, id string, installer func(context.Context, string, string) (string, error)) (string, bool, error) {
+	path, name, _, ok := findCachedPackage(id)
+	if !ok {
+		return "", false, errors.New("chưa tải file ứng dụng")
+	}
+	setLibraryJob(id, func(j *libraryDownloadJob) {
+		j.State = "installing"
+		j.FileName = name
+		j.Path = path
+		j.Percent = 100
+		j.Error = ""
+	})
+
+	msg, err := installer(ctx, path, name)
+	if err != nil {
+		setLibraryJob(id, func(j *libraryDownloadJob) {
+			j.State = "ready"
+			j.Error = err.Error()
+		})
+		return msg, false, err
+	}
+
+	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+		setLibraryJob(id, func(j *libraryDownloadJob) {
+			j.State = "ready"
+			j.Error = "cài thành công nhưng xóa file tải lỗi: " + err.Error()
+		})
+		return msg, false, fmt.Errorf("cài thành công nhưng xóa file tải lỗi: %w", err)
+	}
+
+	setLibraryJob(id, func(j *libraryDownloadJob) {
+		j.State = "idle"
+		j.FileName = ""
+		j.Path = ""
+		j.Bytes = 0
+		j.Total = 0
+		j.Percent = 0
+		j.Error = ""
+	})
+	return msg, true, nil
+}
+
 func handleLibraryCacheInstall(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		jsonErr(w, 405, errors.New("POST only"))
@@ -1436,47 +1478,14 @@ func handleLibraryCacheInstall(w http.ResponseWriter, r *http.Request) {
 		jsonErr(w, 400, err)
 		return
 	}
-	path, name, _, ok := findCachedPackage(q.ID)
-	if !ok {
-		jsonErr(w, 404, errors.New("chưa tải file ứng dụng"))
-		return
-	}
-	setLibraryJob(q.ID, func(j *libraryDownloadJob) {
-		j.State = "installing"
-		j.FileName = name
-		j.Path = path
-		j.Percent = 100
-		j.Error = ""
-	})
 	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Minute)
 	defer cancel()
-	msg, err := installPackage(ctx, path, name)
+	msg, deleted, err := installCachedLibraryPackage(ctx, q.ID, installPackage)
 	if err != nil {
-		setLibraryJob(q.ID, func(j *libraryDownloadJob) {
-			j.State = "ready"
-			j.Error = err.Error()
-		})
 		jsonErr(w, 500, err)
 		return
 	}
-	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
-		setLibraryJob(q.ID, func(j *libraryDownloadJob) {
-			j.State = "ready"
-			j.Error = "cài thành công nhưng xóa file tải lỗi: " + err.Error()
-		})
-		jsonErr(w, 500, fmt.Errorf("cài thành công nhưng xóa file tải lỗi: %w", err))
-		return
-	}
-	setLibraryJob(q.ID, func(j *libraryDownloadJob) {
-		j.State = "idle"
-		j.FileName = ""
-		j.Path = ""
-		j.Bytes = 0
-		j.Total = 0
-		j.Percent = 0
-		j.Error = ""
-	})
-	jsonWrite(w, 200, apiResponse{Success: true, Message: msg, Data: map[string]any{"deleted": true}})
+	jsonWrite(w, 200, apiResponse{Success: true, Message: msg, Data: map[string]any{"deleted": deleted}})
 }
 
 func handleRemoteDownload(w http.ResponseWriter, r *http.Request) {
