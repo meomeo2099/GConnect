@@ -5,3 +5,5 @@ package main
 import "os/exec"
 
 func prepareHiddenCommand(cmd *exec.Cmd) {}
+
+func setConsoleTitle(title string) {}
