@@ -1,4 +1,4 @@
-# GConnect v2.3.0 Dual Edition
+# GConnect v2.3.1 Dual Edition
 
 GConnect là công cụ ADB dành cho màn hình Android trên xe Geely. Bản v2 sử dụng backend Go để có thể build thành `GConnect.exe` độc lập, không cần cài Node.js.
 
@@ -181,3 +181,18 @@ Cài từ Kho ứng dụng cũng ghi thời gian và kết quả ADB.
 2. Bấm **Xuất apps.json** hoặc lấy file `config/apps.json`.
 3. Chép đè vào `config/apps.json` của bản User.
 4. Khách bấm **Làm mới** trong Kho ứng dụng hoặc mở lại GConnect.
+
+
+## v2.3.1 - Tải ứng dụng theo % và cài từ file đã tải
+
+Kho ứng dụng đổi sang luồng:
+
+1. Bấm **Tải về**.
+2. GConnect tải file vào `apks/downloads/`.
+3. Thẻ ứng dụng hiển thị phần trăm tải theo thời gian thực khi máy chủ cung cấp Content-Length.
+4. Tải xong, nút tự đổi thành **Cài đặt**.
+5. Cài bằng file đã lưu trong `apks/downloads/`.
+6. Nếu ADB trả thành công, GConnect tự xóa file APK/XAPK đã tải.
+7. Nếu cài lỗi, file được giữ lại để bấm Cài đặt lần nữa, không phải tải lại.
+
+Cả bản User và Publisher đều dùng cùng cơ chế này.
