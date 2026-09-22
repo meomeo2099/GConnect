@@ -1,0 +1,15 @@
+GConnect - Third-party components
+
+scrcpy
+------
+Project: https://github.com/Genymobile/scrcpy
+Bundled version: 4.1 (Windows x64 official release)
+License: Apache License 2.0
+Copyright: Genymobile and scrcpy contributors
+
+GConnect uses scrcpy to display and control the connected Android device.
+The official scrcpy distribution is downloaded during the GitHub Actions build.
+
+Android SDK Platform-Tools / adb
+--------------------------------
+The Windows package also downloads Android SDK Platform-Tools from Google's official distribution during build.
