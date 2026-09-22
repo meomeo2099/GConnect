@@ -1,4 +1,4 @@
-# GConnect v2
+# GConnect v2.1
 
 GConnect là công cụ ADB dành cho màn hình Android trên xe Geely. Bản v2 sử dụng backend Go để có thể build thành `GConnect.exe` độc lập, không cần cài Node.js.
 
@@ -13,7 +13,7 @@ GConnect là công cụ ADB dành cho màn hình Android trên xe Geely. Bản v
 - File Manager cho `/sdcard`: upload, download, tạo thư mục, xóa.
 - ADB Terminal.
 - Logcat.
-- Screenshot và điều khiển màn hình qua tap/swipe/keyevent/text.
+- Điều khiển màn hình mượt bằng **scrcpy v4.1** (cửa sổ native), kèm screenshot/tap/swipe/keyevent dự phòng qua ADB.
 - Công cụ reboot/restart ADB/volume/home/back/recent.
 - Kho ứng dụng tải bằng URL nhưng người dùng thường không nhìn thấy link.
 - Chế độ Admin để thêm/sửa/xóa ứng dụng và link tải.
@@ -33,7 +33,7 @@ Giao diện tự mở tại:
 http://127.0.0.1:8341
 ```
 
-Các file sau phải nằm cạnh `GConnect.exe`:
+Các thành phần sau phải nằm trong cùng thư mục phát hành với `GConnect.exe`:
 
 ```text
 adb.exe
@@ -43,7 +43,25 @@ public/
 config/
 apks/
 uploads/
+scrcpy/
+  ├── scrcpy.exe
+  ├── scrcpy-server
+  └── các DLL đi kèm
 ```
+
+## Điều khiển màn hình bằng scrcpy
+
+Vào mục **Màn hình** rồi chọn **Mở điều khiển scrcpy** hoặc **Mở toàn màn hình**. GConnect tự chọn thiết bị ADB đang active và mở scrcpy với serial tương ứng.
+
+Mặc định khuyến nghị:
+
+```text
+30 FPS
+1920 px
+Audio: tắt
+```
+
+Nếu Wi‑Fi và đầu xe ổn định có thể tăng 45/60 FPS.
 
 ## Admin
 
