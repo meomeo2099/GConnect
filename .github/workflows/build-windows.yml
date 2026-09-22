@@ -29,6 +29,24 @@ jobs:
           go test ./...
           go vet ./...
 
+      - name: Check frontend JavaScript syntax
+        shell: pwsh
+        run: |
+          $html = Get-Content "public/index.html" -Raw
+          $matches = [regex]::Matches($html, '<script\b[^>]*>([\s\S]*?)</script>', [System.Text.RegularExpressions.RegexOptions]::IgnoreCase)
+          $checked = 0
+          foreach ($m in $matches) {
+            $code = $m.Groups[1].Value
+            if ([string]::IsNullOrWhiteSpace($code)) { continue }
+            $tmp = Join-Path $env:RUNNER_TEMP ("gconnect-inline-" + $checked + ".js")
+            Set-Content -Path $tmp -Value $code -Encoding UTF8
+            node --check $tmp
+            if ($LASTEXITCODE -ne 0) { throw "Frontend JavaScript syntax error in inline script #$checked" }
+            $checked++
+          }
+          if ($checked -lt 1) { throw "Khong tim thay inline JavaScript de kiem tra" }
+          Write-Host "Frontend syntax PASS:" $checked "inline script(s)"
+
       - name: Build GConnect.exe
         shell: pwsh
         env:
@@ -72,7 +90,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path dist/GConnect/uploads | Out-Null
           Copy-Item THIRD_PARTY_NOTICES.txt dist/GConnect/ -ErrorAction SilentlyContinue
           @"
-          GCONNECT v2.2.3 - BAN WINDOWS DUNG NGAY
+          GCONNECT v2.2.4 - BAN WINDOWS DUNG NGAY
 
           1. Giai nen TOAN BO file ZIP.
           2. Chay GConnect.exe. Mot cua so console chinh se duoc giu mo.
@@ -158,13 +176,13 @@ jobs:
       - name: Create ZIP
         shell: pwsh
         run: |
-          Compress-Archive -Path dist/GConnect -DestinationPath dist/GConnect-v2.2.3-Windows-console-scrcpy.zip -Force
-          Get-FileHash dist/GConnect-v2.2.3-Windows-console-scrcpy.zip -Algorithm SHA256 | Format-List
+          Compress-Archive -Path dist/GConnect -DestinationPath dist/GConnect-v2.2.4-Windows-console-scrcpy.zip -Force
+          Get-FileHash dist/GConnect-v2.2.4-Windows-console-scrcpy.zip -Algorithm SHA256 | Format-List
 
       - name: Upload Windows ZIP
         uses: actions/upload-artifact@v4
         with:
-          name: GConnect-v2.2.3-Windows-console-scrcpy
-          path: dist/GConnect-v2.2.3-Windows-console-scrcpy.zip
+          name: GConnect-v2.2.4-Windows-console-scrcpy
+          path: dist/GConnect-v2.2.4-Windows-console-scrcpy.zip
           if-no-files-found: error
           retention-days: 90
