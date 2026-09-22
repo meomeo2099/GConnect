@@ -1,0 +1,81 @@
+name: Build GConnect Windows
+
+on:
+  push:
+    branches:
+      - main
+      - release-v*
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+
+      - name: Test
+        shell: pwsh
+        run: |
+          go test ./...
+          go vet ./...
+
+      - name: Build GConnect.exe
+        shell: pwsh
+        env:
+          CGO_ENABLED: "0"
+          GOOS: windows
+          GOARCH: amd64
+        run: |
+          New-Item -ItemType Directory -Force -Path dist/GConnect | Out-Null
+          go build -trimpath -ldflags="-s -w -H=windowsgui" -o dist/GConnect/GConnect.exe .
+
+      - name: Download official Android Platform Tools
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri "https://dl.google.com/android/repository/platform-tools-latest-windows.zip" -OutFile platform-tools.zip
+          Expand-Archive platform-tools.zip -DestinationPath platform-tools
+          Copy-Item platform-tools/platform-tools/adb.exe dist/GConnect/
+          Copy-Item platform-tools/platform-tools/AdbWinApi.dll dist/GConnect/
+          Copy-Item platform-tools/platform-tools/AdbWinUsbApi.dll dist/GConnect/
+
+      - name: Copy runtime files
+        shell: pwsh
+        run: |
+          Copy-Item public dist/GConnect/public -Recurse
+          Copy-Item config dist/GConnect/config -Recurse
+          New-Item -ItemType Directory -Force -Path dist/GConnect/apks | Out-Null
+          New-Item -ItemType Directory -Force -Path dist/GConnect/uploads | Out-Null
+          @"
+          GCONNECT - BAN WINDOWS DUNG NGAY
+
+          1. Giai nen toan bo.
+          2. Chay GConnect.exe.
+          3. Trinh duyet se mo http://127.0.0.1:8341
+
+          Mat khau Admin mac dinh: admin123
+          Nen doi trong config/settings.json
+          "@ | Set-Content -Encoding UTF8 dist/GConnect/README.txt
+
+      - name: Create ZIP
+        shell: pwsh
+        run: |
+          Compress-Archive -Path dist/GConnect -DestinationPath dist/GConnect-Windows.zip -Force
+          Get-FileHash dist/GConnect-Windows.zip -Algorithm SHA256 | Format-List
+
+      - name: Upload Windows ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: GConnect-Windows
+          path: dist/GConnect-Windows.zip
+          if-no-files-found: error
+          retention-days: 90
