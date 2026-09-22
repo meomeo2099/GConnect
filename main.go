@@ -40,6 +40,7 @@ var (
 	scrcpyCmd     *exec.Cmd
 	adminTokens   = map[string]time.Time{}
 	tokenMu       sync.Mutex
+	cleanupOnce   sync.Once
 	ipRE          = regexp.MustCompile(`^[0-9a-fA-F:.%-]+$`)
 	pkgRE         = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
 )
@@ -94,10 +95,12 @@ func main() {
 	scrcpyExecutable = filepath.Join(exeDir, "scrcpy", scrcpyName)
 	ensureDirs()
 	setConsoleTitle("GConnect - ADB Manager")
+	installConsoleCloseHandler(cleanupExternalProcesses)
+	defer cleanupExternalProcesses()
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/health", func(w http.ResponseWriter, r *http.Request) {
-		jsonOK(w, map[string]any{"version": "2.2.1", "addr": listenAddr, "scrcpy": scrcpyAvailable()})
+		jsonOK(w, map[string]any{"version": "2.2.2", "addr": listenAddr, "scrcpy": scrcpyAvailable()})
 	})
 	mux.HandleFunc("/api/check", handleCheck)
 	mux.HandleFunc("/api/devices", handleDevices)
@@ -1275,6 +1278,34 @@ func handleAdminApps(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+func cleanupExternalProcesses() {
+	cleanupOnce.Do(func() {
+		fmt.Println("[*] Dang dong scrcpy va ADB...")
+
+		// Dung scrcpy do GConnect mo.
+		scrcpyMu.Lock()
+		cmd := scrcpyCmd
+		if cmd != nil && cmd.Process != nil && cmd.ProcessState == nil {
+			_ = cmd.Process.Kill()
+		}
+		scrcpyCmd = nil
+		scrcpyMu.Unlock()
+
+		// Yeu cau ADB server dung dung cach truoc.
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		_, _ = runADBNoDevice(ctx, "kill-server")
+		cancel()
+
+		// Neu adb.exe van con sot lai, chi dung cac adb.exe nam trong bo GConnect.
+		forceKillBundledADB([]string{
+			adbExecutable,
+			filepath.Join(exeDir, "scrcpy", "adb.exe"),
+		})
+
+		fmt.Println("[+] Da dong ADB va cac tien trinh phu cua GConnect.")
+	})
+}
+
 func handleAppExit(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		jsonErr(w, 405, errors.New("POST only"))
@@ -1285,21 +1316,7 @@ func handleAppExit(w http.ResponseWriter, r *http.Request) {
 
 	go func() {
 		time.Sleep(250 * time.Millisecond)
-
-		// Dung scrcpy neu dang chay.
-		scrcpyMu.Lock()
-		cmd := scrcpyCmd
-		if cmd != nil && cmd.Process != nil && cmd.ProcessState == nil {
-			_ = cmd.Process.Kill()
-		}
-		scrcpyCmd = nil
-		scrcpyMu.Unlock()
-
-		// Dung ADB server do GConnect su dung de tranh tien trinh nen con sot lai.
-		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-		_, _ = runADBNoDevice(ctx, "kill-server")
-		cancel()
-
+		cleanupExternalProcesses()
 		os.Exit(0)
 	}()
 }
@@ -1312,7 +1329,7 @@ func downloadURL(parent context.Context, raw string) (string, string, error) {
 	ctx, c := context.WithTimeout(parent, 15*time.Minute)
 	defer c()
 	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, raw, nil)
-	req.Header.Set("User-Agent", "GConnect/2.2")
+	req.Header.Set("User-Agent", "GConnect/2.2.2")
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return "", "", err
