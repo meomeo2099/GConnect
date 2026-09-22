@@ -52,7 +52,7 @@
     </nav>
     <div class="mt-auto p-4 text-xs text-slate-400 border-t border-white/10">
       <button onclick="quitGConnect()" class="w-full mb-3 px-4 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-black text-sm">⏻ Thoát GConnect</button>
-      <div class="font-semibold text-slate-200">GConnect v2.2.3 • scrcpy</div>
+      <div class="font-semibold text-slate-200">GConnect v2.2.4 • scrcpy</div>
       <div class="mt-1">Made with ❤️ by THT</div>
     </div>
   </aside>
@@ -310,7 +310,7 @@ function demoMsg(m){const t=document.getElementById('toast');t.textContent=m;t.c
 function escapeHtml(s=''){return String(s).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[m]))}
 async function api(path,opt={}){const res=await fetch(path,{cache:'no-store',...opt});let data;try{data=await res.json()}catch{throw new Error(`HTTP ${res.status}`)};if(!res.ok||data.success===false)throw new Error(data.message||`HTTP ${res.status}`);return data}
 async function post(path,obj,headers={}){return api(path,{method:'POST',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(obj)})}
-function go(id){document.querySelectorAll('.section').forEach(s=>s.classList.remove('active'));document.getElementById(id).classList.add('active');document.querySelectorAll('.nav-btn').forEach(b=>b.classList.toggle('active',b.dataset.target===id));window.scrollTo({top:0,behavior:'smooth'});if(id==='apps')loadApps().catch(()=>{});if(id==='files')loadFiles().catch(()=>{});if(id==='device')loadDeviceInfo().catch(()=>{});if(id==='library')loadLibrary().catch(()=>{});if(id==='screen')refreshScrcpyStatus().catch(()=>{})
+function go(id){document.querySelectorAll('.section').forEach(s=>s.classList.remove('active'));document.getElementById(id).classList.add('active');document.querySelectorAll('.nav-btn').forEach(b=>b.classList.toggle('active',b.dataset.target===id));window.scrollTo({top:0,behavior:'smooth'});if(id==='apps')loadApps().catch(()=>{});if(id==='files')loadFiles().catch(()=>{});if(id==='device')loadDeviceInfo().catch(()=>{});if(id==='library')loadLibrary().catch(()=>{});if(id==='screen')refreshScrcpyStatus().catch(()=>{})}
 document.querySelectorAll('.nav-btn').forEach(btn=>btn.addEventListener('click',()=>go(btn.dataset.target)));
 document.querySelectorAll('.conn-tab').forEach(btn=>btn.addEventListener('click',()=>setConnMode(btn.dataset.mode,btn)));
 
