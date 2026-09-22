@@ -37,7 +37,7 @@ jobs:
           GOARCH: amd64
         run: |
           New-Item -ItemType Directory -Force -Path dist/GConnect | Out-Null
-          go build -trimpath -ldflags="-s -w -H=windowsgui" -o dist/GConnect/GConnect.exe .
+          go build -trimpath -ldflags="-s -w" -o dist/GConnect/GConnect.exe .
 
       - name: Download official Android Platform Tools
         shell: pwsh
@@ -72,12 +72,13 @@ jobs:
           New-Item -ItemType Directory -Force -Path dist/GConnect/uploads | Out-Null
           Copy-Item THIRD_PARTY_NOTICES.txt dist/GConnect/ -ErrorAction SilentlyContinue
           @"
-          GCONNECT v2.1 - BAN WINDOWS DUNG NGAY
+          GCONNECT v2.2 - BAN WINDOWS DUNG NGAY
 
           1. Giai nen TOAN BO file ZIP.
-          2. Chay GConnect.exe.
+          2. Chay GConnect.exe. Mot cua so console chinh se duoc giu mo.
           3. Trinh duyet se mo http://127.0.0.1:8341
           4. Vao muc Man hinh -> Mo dieu khien scrcpy de dieu khien muot.
+          5. Dong console chinh hoac bam Thoat GConnect tren web de tat hoan toan.
 
           Khong can cai Node.js, Go hay scrcpy rieng.
           Mat khau Admin mac dinh: admin123
@@ -87,13 +88,13 @@ jobs:
       - name: Create ZIP
         shell: pwsh
         run: |
-          Compress-Archive -Path dist/GConnect -DestinationPath dist/GConnect-v2.1-Windows-scrcpy.zip -Force
-          Get-FileHash dist/GConnect-v2.1-Windows-scrcpy.zip -Algorithm SHA256 | Format-List
+          Compress-Archive -Path dist/GConnect -DestinationPath dist/GConnect-v2.2-Windows-console-scrcpy.zip -Force
+          Get-FileHash dist/GConnect-v2.2-Windows-console-scrcpy.zip -Algorithm SHA256 | Format-List
 
       - name: Upload Windows ZIP
         uses: actions/upload-artifact@v4
         with:
-          name: GConnect-v2.1-Windows-scrcpy
-          path: dist/GConnect-v2.1-Windows-scrcpy.zip
+          name: GConnect-v2.2-Windows-console-scrcpy
+          path: dist/GConnect-v2.2-Windows-console-scrcpy.zip
           if-no-files-found: error
           retention-days: 90
