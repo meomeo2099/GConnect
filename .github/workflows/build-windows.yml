@@ -29,7 +29,7 @@ jobs:
           go test ./...
           go vet ./...
 
-      - name: Verify exact v2.2 frontend and JavaScript syntax
+      - name: Verify frontend JavaScript and refresh controls
         shell: pwsh
         run: |
           $html = Get-Content "public/index.html" -Raw
@@ -45,7 +45,16 @@ jobs:
             $checked++
           }
           if ($checked -lt 1) { throw "Khong tim thay JavaScript" }
-          Write-Host "Frontend v2.2 syntax PASS"
+          $required = @(
+            'onclick="refreshDevices()"',
+            'onclick="loadApps()"',
+            'onclick="loadFiles(currentPath,true)"',
+            'onclick="loadLibrary()"'
+          )
+          foreach ($needle in $required) {
+            if (-not $html.Contains($needle)) { throw "Thieu refresh control: $needle" }
+          }
+          Write-Host "Frontend syntax + refresh controls PASS"
 
       - name: Build GConnect.exe
         shell: pwsh
@@ -90,7 +99,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path dist/GConnect/uploads | Out-Null
           Copy-Item THIRD_PARTY_NOTICES.txt dist/GConnect/ -ErrorAction SilentlyContinue
           @"
-          GCONNECT v2.2.5 STABLE - BAN WINDOWS DUNG NGAY
+          GCONNECT v2.2.6 STABLE - BAN WINDOWS DUNG NGAY
 
           1. Giai nen TOAN BO file ZIP.
           2. Chay GConnect.exe. Mot cua so console chinh se duoc giu mo.
@@ -150,7 +159,10 @@ jobs:
             }
             if ($left) { throw "ADB cua GConnect van con sau khi thoat" }
 
-            Write-Host "STABLE SMOKE PASS: frontend v2.2 + server + ADB startup + devices + exit cleanup"
+            $page = (Invoke-WebRequest -UseBasicParsing -Uri "http://127.0.0.1:8341/" -TimeoutSec 5).Content
+            if (-not $page.Contains('onclick="loadFiles(currentPath,true)"')) { throw "File Manager refresh button khong co trong runtime HTML" }
+            if (-not $page.Contains("cache:'no-store'")) { throw "Frontend no-store khong co trong runtime HTML" }
+            Write-Host "STABLE SMOKE PASS: frontend + refresh controls + server + ADB startup + devices + exit cleanup"
           }
           finally {
             if ($g -and -not $g.HasExited) {
@@ -162,13 +174,13 @@ jobs:
       - name: Create ZIP
         shell: pwsh
         run: |
-          Compress-Archive -Path dist/GConnect -DestinationPath dist/GConnect-v2.2.5-Stable-Windows-console-scrcpy.zip -Force
-          Get-FileHash dist/GConnect-v2.2.5-Stable-Windows-console-scrcpy.zip -Algorithm SHA256 | Format-List
+          Compress-Archive -Path dist/GConnect -DestinationPath dist/GConnect-v2.2.6-Stable-Windows-console-scrcpy.zip -Force
+          Get-FileHash dist/GConnect-v2.2.6-Stable-Windows-console-scrcpy.zip -Algorithm SHA256 | Format-List
 
       - name: Upload Windows ZIP
         uses: actions/upload-artifact@v4
         with:
-          name: GConnect-v2.2.5-Stable-Windows-console-scrcpy
-          path: dist/GConnect-v2.2.5-Stable-Windows-console-scrcpy.zip
+          name: GConnect-v2.2.6-Stable-Windows-console-scrcpy
+          path: dist/GConnect-v2.2.6-Stable-Windows-console-scrcpy.zip
           if-no-files-found: error
           retention-days: 90
