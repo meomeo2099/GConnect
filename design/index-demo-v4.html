@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GConnect - ADB Tools for Geely (Demo UI)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root{--blue:#1677ff;--nav:#121d2a;--nav2:#0e1722}
+    *{box-sizing:border-box}
+    body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;background:#eef2f6;color:#182230;margin:0}
+    ::-webkit-scrollbar{width:7px;height:7px}::-webkit-scrollbar-thumb{background:#bdc7d4;border-radius:99px}
+    .sidebar{background:linear-gradient(180deg,var(--nav),var(--nav2));}
+    .nav-btn{transition:.18s ease}.nav-btn:hover{background:rgba(255,255,255,.08)}.nav-btn.active{background:linear-gradient(90deg,#0f6ee9,#2f8dff);color:#fff;box-shadow:0 8px 22px rgba(22,119,255,.25)}
+    .card{background:#fff;border:1px solid #e3e9ef;border-radius:16px;box-shadow:0 4px 18px rgba(22,34,51,.05)}
+    .soft{background:linear-gradient(135deg,#f9fbfd,#eef5ff)}
+    .donate{background:radial-gradient(circle at 20% 20%,rgba(81,78,255,.55),transparent 24%),linear-gradient(100deg,#182a6d,#054f9c 60%,#073c72);position:relative;overflow:hidden}
+    .donate:after{content:"";position:absolute;right:-80px;top:-100px;width:320px;height:320px;border-radius:50%;background:rgba(255,255,255,.06)}
+    .status-dot{width:11px;height:11px;border-radius:50%;background:#25c267;box-shadow:0 0 0 5px rgba(37,194,103,.12)}
+    .fake-screen{background:linear-gradient(180deg,#071626,#0b2947 52%,#0c1621);position:relative;overflow:hidden}
+    .fake-screen:before{content:"";position:absolute;left:-5%;right:-5%;bottom:42px;height:100px;background:linear-gradient(160deg,transparent 10%,#1a3344 11% 32%,#142332 33% 55%,#1d3b4d 56% 70%,transparent 71%);opacity:.65}
+    .app-icon{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;color:white;font-weight:800;box-shadow:0 6px 16px rgba(0,0,0,.25)}
+    .terminal{background:#0a0f14;color:#8df4b2;font-family:Consolas,monospace}
+    .logline{font-family:Consolas,monospace}
+    .toast{position:fixed;right:22px;bottom:22px;z-index:80;transform:translateY(20px);opacity:0;pointer-events:none;transition:.25s ease}
+    .toast.show{transform:translateY(0);opacity:1}
+    .section{display:none}.section.active{display:block}
+    .pill{border:1px solid #dce4ec;background:#f8fafc}.pill.active{background:#1677ff;color:#fff;border-color:#1677ff}
+    @media(max-width:1100px){.desktop-grid{grid-template-columns:1fr!important}.sidebar{width:210px!important}}
+  </style>
+</head>
+<body>
+<div class="min-h-screen flex">
+  <aside class="sidebar w-[238px] min-h-screen text-slate-200 flex flex-col fixed left-0 top-0 bottom-0 z-30">
+    <div class="p-5 border-b border-white/10">
+      <div class="flex items-center gap-3">
+        <div class="w-11 h-11 rounded-xl bg-blue-600 grid place-items-center text-2xl font-black shadow-lg">G</div>
+        <div><div class="font-black text-xl text-white">GConnect</div><div class="text-xs text-slate-400">ADB Tools for Geely</div></div>
+      </div>
+    </div>
+    <nav class="p-3 space-y-1 text-sm overflow-y-auto">
+      <button class="nav-btn active w-full text-left px-4 py-3 rounded-xl" data-target="overview">▦ <span class="ml-3">Tổng quan</span></button>
+      <button class="nav-btn w-full text-left px-4 py-3 rounded-xl" data-target="connect">🔗 <span class="ml-3">Kết nối</span></button>
+      <button class="nav-btn w-full text-left px-4 py-3 rounded-xl" data-target="screen">▣ <span class="ml-3">Màn hình</span></button>
+      <button class="nav-btn w-full text-left px-4 py-3 rounded-xl" data-target="apps">▦ <span class="ml-3">Ứng dụng</span></button>
+      <button class="nav-btn w-full text-left px-4 py-3 rounded-xl" data-target="files">📁 <span class="ml-3">File Manager</span></button>
+      <button class="nav-btn w-full text-left px-4 py-3 rounded-xl" data-target="terminal">⌨ <span class="ml-3">ADB Terminal</span></button>
+      <button class="nav-btn w-full text-left px-4 py-3 rounded-xl" data-target="device">▣ <span class="ml-3">Thông tin thiết bị</span></button>
+      <button class="nav-btn w-full text-left px-4 py-3 rounded-xl" data-target="logcat">☷ <span class="ml-3">Logcat</span></button>
+      <button class="nav-btn w-full text-left px-4 py-3 rounded-xl" data-target="tools">🔧 <span class="ml-3">Công cụ</span></button>
+      <button class="nav-btn w-full text-left px-4 py-3 rounded-xl" data-target="library">🧰 <span class="ml-3">Kho ứng dụng</span></button>
+    </nav>
+    <div class="mt-auto p-4 text-xs text-slate-400 border-t border-white/10">
+      <div class="font-semibold text-slate-200">GConnect UI Demo v1.0</div>
+      <div class="mt-1">Made with ❤️ by THT</div>
+    </div>
+  </aside>
+
+  <main class="ml-[238px] flex-1 p-4 md:p-5 min-w-0">
+    <!-- DONATION -->
+    <section class="donate rounded-2xl text-white p-5 md:p-6 mb-4 shadow-lg border border-blue-300/20">
+      <div class="relative z-10 flex items-center justify-between gap-5 flex-wrap">
+        <div class="flex items-center gap-4 min-w-[290px]">
+          <div class="text-4xl">❤️</div>
+          <div>
+            <div class="font-black text-2xl tracking-tight">ỦNG HỘ TÁC GIẢ</div>
+            <div class="text-blue-100 text-sm mt-1">Nếu GConnect hữu ích với bạn, hãy ủng hộ để mình có thêm động lực phát triển.</div>
+            <div class="italic text-blue-100 mt-2">Cảm ơn bạn rất nhiều!</div>
+          </div>
+        </div>
+        <div class="flex items-center gap-5 bg-white/10 p-4 rounded-2xl border border-white/15 backdrop-blur-sm">
+          <img src="https://img.vietqr.io/image/MB-67777777778-qr_only.png" alt="QR MBBank" class="w-[230px] h-[230px] bg-white rounded-2xl p-2 shadow-2xl shrink-0" />
+          <div class="min-w-[240px]">
+            <div class="font-black text-xl">MBBank</div>
+            <div class="text-sm mt-2">STK:</div>
+            <div class="font-black text-2xl tracking-wide">67777777778</div>
+            <div class="text-sm mt-2">Chủ tài khoản: <b>TRAN HUU TAI</b></div>
+            <button onclick="copySTK()" class="mt-3 px-4 py-2 rounded-lg bg-white/15 hover:bg-white/25 text-sm font-bold">📋 Sao chép STK</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TOP STATUS -->
+    <section class="card px-5 py-4 mb-4">
+      <div class="grid grid-cols-2 md:grid-cols-5 gap-4 items-center">
+        <div class="flex items-center gap-3"><div class="w-10 h-10 rounded-full bg-green-500"></div><div><div class="font-bold">Thiết bị đã kết nối</div><div class="text-sm">192.168.1.120:5555</div></div></div>
+        <div class="border-l pl-4"><div class="text-xs text-slate-500">Thiết bị</div><div class="font-bold">🚙 Geely EX2</div></div>
+        <div class="border-l pl-4"><div class="text-xs text-slate-500">Phiên bản</div><div class="font-bold">🤖 Android 12</div></div>
+        <div class="border-l pl-4"><div class="text-xs text-slate-500">Độ phân giải</div><div class="font-bold">🖥 1920 × 1080</div></div>
+        <div class="border-l pl-4"><div class="text-xs text-slate-500">Trạng thái</div><div class="font-bold text-green-600 flex items-center gap-2"><span class="status-dot"></span> Online</div></div>
+      </div>
+    </section>
+
+    <!-- OVERVIEW -->
+    <section id="overview" class="section active">
+      <div class="desktop-grid grid grid-cols-[390px_1fr] gap-4">
+        <div class="space-y-4">
+          <div class="card p-4">
+            <div class="font-black text-lg mb-3">🔗 Kết nối nhanh</div>
+            <div class="flex gap-2 mb-4">
+              <button class="conn-tab pill px-4 py-2 rounded-lg text-sm flex-1" data-mode="usb">USB</button>
+              <button class="conn-tab pill active px-4 py-2 rounded-lg text-sm flex-1" data-mode="wifi">Wi‑Fi</button>
+              <button class="conn-tab pill px-4 py-2 rounded-lg text-sm flex-1" data-mode="pair">Pairing</button>
+            </div>
+            <div id="conn-fields" class="grid grid-cols-[1fr_120px] gap-3">
+              <div><label class="text-xs text-slate-500">IP thiết bị</label><input id="ip" value="192.168.1.120" class="w-full border rounded-lg px-3 py-2 mt-1" /></div>
+              <div><label class="text-xs text-slate-500">Port</label><input id="port" value="5555" class="w-full border rounded-lg px-3 py-2 mt-1" /></div>
+            </div>
+            <div class="grid grid-cols-2 gap-3 mt-3">
+              <button onclick="demoConnect()" class="bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg py-2.5">🔗 Kết nối</button>
+              <button onclick="demoDisconnect()" class="bg-slate-100 hover:bg-slate-200 font-bold rounded-lg py-2.5 border">↻ Ngắt kết nối</button>
+            </div>
+            <div id="connect-result" class="mt-3 bg-green-50 border border-green-200 rounded-xl p-3 text-green-700 text-sm font-semibold">✅ Đã kết nối thành công! 192.168.1.120:5555</div>
+          </div>
+
+          <div class="card p-4">
+            <div class="font-black text-lg mb-3">▣ Thông tin thiết bị</div>
+            <table class="w-full text-sm"><tbody class="divide-y">
+              <tr><td class="py-2 text-slate-500">Model</td><td class="py-2 font-semibold">Geely EX2</td></tr>
+              <tr><td class="py-2 text-slate-500">Android</td><td class="py-2 font-semibold">Android 12</td></tr>
+              <tr><td class="py-2 text-slate-500">CPU</td><td class="py-2 font-semibold">MediaTek MT8788</td></tr>
+              <tr><td class="py-2 text-slate-500">RAM</td><td class="py-2 font-semibold">6 GB</td></tr>
+              <tr><td class="py-2 text-slate-500">Bộ nhớ</td><td class="py-2 font-semibold">64 GB</td></tr>
+              <tr><td class="py-2 text-slate-500">DPI</td><td class="py-2 font-semibold">160</td></tr>
+              <tr><td class="py-2 text-slate-500">ADB</td><td class="py-2 font-semibold">192.168.1.120:5555</td></tr>
+            </tbody></table>
+          </div>
+        </div>
+
+        <div class="space-y-4">
+          <div class="card p-4">
+            <div class="flex justify-between items-center mb-3"><div class="font-black text-lg">▣ Màn hình thiết bị</div><div class="text-xs text-slate-500">FPS: 24 &nbsp; • &nbsp; 1920×1080 &nbsp; • &nbsp; 68ms</div></div>
+            <div class="fake-screen rounded-xl h-[330px] border border-slate-800 text-white p-5 relative">
+              <div class="relative z-10 flex justify-between text-xs"><span>10:24</span><span>◉ Wi‑Fi &nbsp; 🔋 100%</span></div>
+              <div class="relative z-10 text-5xl font-light mt-8">10:24</div><div class="relative z-10 text-sm mt-1 text-slate-200">Thứ 6, 15 tháng 8</div>
+              <div class="absolute left-0 right-0 bottom-16 z-10 flex justify-center gap-7">
+                <div class="text-center"><div class="app-icon bg-blue-500">M</div><div class="text-xs mt-1">Bản đồ</div></div>
+                <div class="text-center"><div class="app-icon bg-red-500">▶</div><div class="text-xs mt-1">YouTube</div></div>
+                <div class="text-center"><div class="app-icon bg-purple-500">Z</div><div class="text-xs mt-1">Zing MP3</div></div>
+                <div class="text-center"><div class="app-icon bg-sky-500">VM</div><div class="text-xs mt-1">VietMap</div></div>
+                <div class="text-center"><div class="app-icon bg-yellow-500">C</div><div class="text-xs mt-1">Chrome</div></div>
+                <div class="text-center"><div class="app-icon bg-slate-500">⚙</div><div class="text-xs mt-1">Cài đặt</div></div>
+              </div>
+            </div>
+            <div class="grid grid-cols-6 gap-2 mt-3 text-sm">
+              <button onclick="keyAction('Back')" class="border rounded-lg py-2 hover:bg-slate-50">← Back</button>
+              <button onclick="keyAction('Home')" class="border rounded-lg py-2 hover:bg-slate-50">● Home</button>
+              <button onclick="keyAction('Recent')" class="border rounded-lg py-2 hover:bg-slate-50">□ Recent</button>
+              <button onclick="keyAction('Screenshot')" class="border rounded-lg py-2 hover:bg-slate-50">📷 Screenshot</button>
+              <button onclick="keyAction('Rotate')" class="border rounded-lg py-2 hover:bg-slate-50">↻ Xoay</button>
+              <button onclick="keyAction('Fullscreen')" class="border rounded-lg py-2 hover:bg-slate-50">⛶ Toàn màn hình</button>
+            </div>
+          </div>
+
+          <div class="grid md:grid-cols-4 gap-3">
+            <button onclick="go('apps')" class="card p-4 text-left hover:-translate-y-0.5 transition"><div class="font-black">▦ Ứng dụng</div><div class="text-xs text-slate-500 mt-1">Cài đặt, gỡ bỏ, trích xuất...</div></button>
+            <button onclick="go('files')" class="card p-4 text-left hover:-translate-y-0.5 transition"><div class="font-black">📁 File Manager</div><div class="text-xs text-slate-500 mt-1">Upload, Download, Xóa...</div></button>
+            <button onclick="go('terminal')" class="card p-4 text-left hover:-translate-y-0.5 transition"><div class="font-black">⌨ ADB Terminal</div><div class="text-xs text-slate-500 mt-1">getprop, pm, am...</div></button>
+            <button onclick="go('logcat')" class="card p-4 text-left hover:-translate-y-0.5 transition"><div class="font-black">☷ Logcat</div><div class="text-xs text-slate-500 mt-1">Xem log hệ thống...</div></button>
+          </div>
+
+          <div class="card overflow-hidden">
+            <div class="px-4 py-3 border-b font-black flex justify-between">Console Log <button onclick="clearLog()" class="text-xs text-slate-500 font-semibold">Xóa log</button></div>
+            <div id="console" class="terminal h-[150px] overflow-auto p-4 text-xs leading-6">
+              <div>[10:24:15] Đang kiểm tra thiết bị...</div>
+              <div>[10:24:16] Đã tìm thấy 1 thiết bị</div>
+              <div>[10:24:16] 192.168.1.120:5555 &nbsp;&nbsp; device</div>
+              <div class="text-green-400">[10:24:18] Kết nối thành công!</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- CONNECT -->
+    <section id="connect" class="section">
+      <div class="grid lg:grid-cols-3 gap-4">
+        <div class="card p-5"><div class="font-black text-lg mb-4">USB ADB</div><p class="text-sm text-slate-500 mb-4">Kết nối thiết bị bằng cáp USB và bật USB Debugging.</p><button onclick="demoMsg('Đã quét USB: tìm thấy Geely IHU629G')" class="w-full py-3 rounded-xl bg-blue-600 text-white font-bold">🔍 Quét thiết bị USB</button></div>
+        <div class="card p-5"><div class="font-black text-lg mb-4">ADB Wi‑Fi</div><div class="space-y-3"><input value="192.168.1.120" class="w-full border rounded-lg px-3 py-2" placeholder="IP"><input value="5555" class="w-full border rounded-lg px-3 py-2" placeholder="Port"><button onclick="demoConnect()" class="w-full py-3 rounded-xl bg-green-600 text-white font-bold">Kết nối qua Wi‑Fi</button></div></div>
+        <div class="card p-5"><div class="font-black text-lg mb-4">Wireless Pairing Android 11+</div><div class="space-y-3"><input value="192.168.1.120" class="w-full border rounded-lg px-3 py-2" placeholder="IP"><div class="grid grid-cols-2 gap-2"><input value="37125" class="border rounded-lg px-3 py-2" placeholder="Pair Port"><input value="123456" class="border rounded-lg px-3 py-2" placeholder="Mã 6 số"></div><button onclick="demoMsg('Pairing thành công với thiết bị demo')" class="w-full py-3 rounded-xl bg-amber-500 text-white font-bold">Ghép đôi</button></div></div>
+      </div>
+    </section>
+
+    <!-- SCREEN -->
+    <section id="screen" class="section">
+      <div class="card p-5">
+        <div class="flex justify-between items-center mb-4"><div><div class="font-black text-xl">Điều khiển màn hình</div><div class="text-sm text-slate-500">Demo Screen Control qua ADB</div></div><div class="flex gap-2"><button onclick="demoMsg('Đã bắt đầu stream màn hình (demo)')" class="px-4 py-2 bg-green-600 text-white rounded-lg font-bold">▶ Start</button><button onclick="demoMsg('Đã dừng stream')" class="px-4 py-2 border rounded-lg font-bold">■ Stop</button></div></div>
+        <div class="fake-screen rounded-xl h-[520px] text-white grid place-items-center"><div class="text-center relative z-10"><div class="text-7xl mb-5">🚙</div><div class="text-2xl font-bold">Geely Screen Preview</div><div class="text-slate-300 mt-2">1920 × 1080 • 24 FPS • Wi‑Fi ADB</div></div></div>
+        <div class="grid grid-cols-2 md:grid-cols-8 gap-2 mt-4"><button onclick="keyAction('Back')" class="border rounded-lg py-2">Back</button><button onclick="keyAction('Home')" class="border rounded-lg py-2">Home</button><button onclick="keyAction('Recent')" class="border rounded-lg py-2">Recent</button><button onclick="keyAction('Power')" class="border rounded-lg py-2">Power</button><button onclick="keyAction('Vol-')" class="border rounded-lg py-2">Vol -</button><button onclick="keyAction('Vol+')" class="border rounded-lg py-2">Vol +</button><button onclick="keyAction('Screenshot')" class="border rounded-lg py-2">Screenshot</button><button onclick="keyAction('Fullscreen')" class="border rounded-lg py-2">Fullscreen</button></div>
+      </div>
+    </section>
+
+    <!-- APPS -->
+    <section id="apps" class="section">
+      <div class="card p-5">
+        <div class="flex flex-wrap gap-3 justify-between items-center mb-4"><div><div class="font-black text-xl">Quản lý ứng dụng</div><div class="text-sm text-slate-500">User apps / System apps / Disabled</div></div><div class="flex gap-2"><input id="appSearch" oninput="filterApps()" class="border rounded-lg px-3 py-2" placeholder="Tìm app/package..."><button onclick="demoMsg('Đã làm mới danh sách ứng dụng')" class="px-4 py-2 border rounded-lg">↻ Làm mới</button></div></div>
+        <div id="appList" class="space-y-3"></div>
+      </div>
+    </section>
+
+    <!-- FILES -->
+    <section id="files" class="section">
+      <div class="card p-5">
+        <div class="flex justify-between items-center mb-4"><div><div class="font-black text-xl">File Manager</div><div class="text-sm text-slate-500">/sdcard/Download/</div></div><label class="px-4 py-2 bg-blue-600 text-white rounded-lg font-bold cursor-pointer">⬆ Upload<input type="file" multiple class="hidden" onchange="showUploads(this.files)"></label></div>
+        <div class="border rounded-xl overflow-hidden"><div class="grid grid-cols-[1fr_120px_160px] bg-slate-50 px-4 py-3 text-xs font-bold text-slate-500"><div>Tên</div><div>Kích thước</div><div>Thao tác</div></div><div id="fileRows"></div></div>
+      </div>
+    </section>
+
+    <!-- TERMINAL -->
+    <section id="terminal" class="section">
+      <div class="card overflow-hidden">
+        <div class="px-5 py-4 border-b flex justify-between"><div><div class="font-black text-xl">ADB Terminal</div><div class="text-sm text-slate-500">Shell demo — không chạy lệnh thật</div></div><div class="flex gap-2"><button onclick="quickCmd('getprop')" class="border rounded-lg px-3 text-xs">getprop</button><button onclick="quickCmd('pm list packages -3')" class="border rounded-lg px-3 text-xs">packages</button><button onclick="quickCmd('wm size')" class="border rounded-lg px-3 text-xs">resolution</button></div></div>
+        <div id="terminalOut" class="terminal h-[430px] overflow-auto p-5 text-sm leading-7"><div>GConnect ADB Shell Demo</div><div>geely:/ $ <span class="text-slate-400">ready</span></div></div>
+        <div class="p-3 bg-slate-50 border-t flex gap-2"><input id="terminalInput" onkeydown="if(event.key==='Enter')runTerminal()" class="flex-1 border rounded-lg px-3 py-2 font-mono" placeholder="Nhập lệnh, ví dụ: getprop ro.product.model"><button onclick="runTerminal()" class="bg-blue-600 text-white rounded-lg px-5 font-bold">Run</button></div>
+      </div>
+    </section>
+
+    <!-- DEVICE -->
+    <section id="device" class="section">
+      <div class="grid md:grid-cols-2 gap-4">
+        <div class="card p-5"><div class="font-black text-xl mb-4">Thông tin phần cứng</div><div class="space-y-3 text-sm" id="deviceInfo"></div></div>
+        <div class="card p-5"><div class="font-black text-xl mb-4">ADB / Network</div><div class="space-y-3 text-sm"><div class="flex justify-between border-b pb-2"><span class="text-slate-500">Serial</span><b>192.168.1.120:5555</b></div><div class="flex justify-between border-b pb-2"><span class="text-slate-500">Transport</span><b>Wi‑Fi ADB</b></div><div class="flex justify-between border-b pb-2"><span class="text-slate-500">ADB State</span><b class="text-green-600">device</b></div><div class="flex justify-between border-b pb-2"><span class="text-slate-500">IP</span><b>192.168.1.120</b></div><div class="flex justify-between"><span class="text-slate-500">Port</span><b>5555</b></div></div></div>
+      </div>
+    </section>
+
+    <!-- LOGCAT -->
+    <section id="logcat" class="section">
+      <div class="card overflow-hidden"><div class="px-5 py-4 border-b flex flex-wrap gap-3 justify-between items-center"><div><div class="font-black text-xl">Logcat</div><div class="text-sm text-slate-500">Theo dõi log hệ thống</div></div><div class="flex gap-2"><input id="logFilter" oninput="renderLogcat()" class="border rounded-lg px-3 py-2" placeholder="Lọc theo từ khóa"><button onclick="toggleLogcat()" id="logBtn" class="px-4 py-2 bg-green-600 text-white rounded-lg font-bold">▶ Start</button></div></div><div id="logcatOut" class="terminal h-[520px] overflow-auto p-4 text-xs leading-6"></div></div>
+    </section>
+
+    <!-- TOOLS -->
+    <section id="tools" class="section">
+      <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-4" id="toolGrid"></div>
+    </section>
+
+    <!-- LIBRARY -->
+    <section id="library" class="section">
+      <div class="card p-5 mb-4">
+        <div class="flex flex-wrap justify-between gap-3 mb-4">
+          <div>
+            <div class="font-black text-xl">Kho ứng dụng</div>
+            <div class="text-sm text-slate-500">Tải ứng dụng về máy hoặc cài trực tiếp lên xe.</div>
+          </div>
+          <div class="flex gap-2 flex-wrap">
+            <button onclick="toggleAdminMode()" id="adminToggleBtn" class="border rounded-lg px-4 py-2 font-bold">🔐 Chế độ Admin</button>
+            <button onclick="demoMsg('Đã làm mới kho ứng dụng (demo)')" class="border rounded-lg px-4 py-2">↻ Làm mới</button>
+          </div>
+        </div>
+
+        <div id="adminPanel" class="hidden bg-amber-50 border border-amber-200 rounded-xl p-4 mb-5">
+          <div class="flex items-center justify-between gap-3 mb-3 flex-wrap">
+            <div>
+              <div class="font-black text-amber-900">🛠 Bảng quản trị kho ứng dụng</div>
+              <div class="text-xs text-amber-700 mt-1">Thêm ứng dụng riêng, link riêng. Dữ liệu sẽ lưu trong trình duyệt ở máy này.</div>
+            </div>
+            <div class="text-xs text-amber-700 bg-white/70 border border-amber-200 px-3 py-1 rounded-lg">Mật khẩu demo: <b>admin123</b></div>
+          </div>
+          <div class="grid lg:grid-cols-2 gap-3">
+            <input id="adminAppName" class="border rounded-lg px-3 py-2 bg-white" placeholder="Tên ứng dụng">
+            <input id="adminAppCategory" class="border rounded-lg px-3 py-2 bg-white" placeholder="Danh mục (VD: Bản đồ, Giải trí)">
+            <input id="adminAppSource" class="border rounded-lg px-3 py-2 bg-white" placeholder="Nguồn tải (VD: GitHub Releases, URL trực tiếp, Kho local)">
+            <input id="adminAppUrl" class="border rounded-lg px-3 py-2 bg-white" placeholder="https://domain.com/app.apk">
+          </div>
+          <textarea id="adminAppNote" class="border rounded-lg px-3 py-2 bg-white mt-3 w-full min-h-[88px]" placeholder="Ghi chú thêm (tuỳ chọn)"></textarea>
+          <div class="flex gap-2 mt-3 flex-wrap">
+            <button onclick="adminAddApp()" class="bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg px-5 py-2">+ Thêm ứng dụng</button>
+            <button onclick="resetCustomApps()" class="bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 font-bold rounded-lg px-5 py-2">Xoá app riêng</button>
+          </div>
+        </div>
+
+        <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4" id="libraryGrid"></div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div id="toast" class="toast bg-slate-900 text-white px-4 py-3 rounded-xl shadow-2xl text-sm"></div>
+
+<script>
+  const apps=[
+    {name:'VietMap Live',pkg:'com.vietmap.live',type:'User',icon:'VM'},
+    {name:'Zing MP3',pkg:'com.zing.mp3',type:'User',icon:'Z'},
+    {name:'YouTube',pkg:'com.google.android.youtube',type:'System',icon:'▶'},
+    {name:'Chrome',pkg:'com.android.chrome',type:'System',icon:'C'},
+    {name:'Geely Launcher',pkg:'com.geely.launcher',type:'System',icon:'G'}
+  ];
+  const files=[
+    {name:'GeelyVoice.apk',size:'28.4 MB',kind:'📦'},
+    {name:'vietmap.apk',size:'112 MB',kind:'📦'},
+    {name:'config.json',size:'4 KB',kind:'📄'},
+    {name:'Pictures',size:'—',kind:'📁'},
+    {name:'Documents',size:'—',kind:'📁'}
+  ];
+  const logs=[
+    '09-22 10:24:15.111 I/ActivityManager( 924): Start proc com.vietmap.live',
+    '09-22 10:24:15.845 D/ConnectivityService( 924): NetworkAgent connected',
+    '09-22 10:24:16.012 I/GeelyLauncher(1821): launcher resumed',
+    '09-22 10:24:16.512 W/PackageManager( 924): package scan completed',
+    '09-22 10:24:17.018 D/AudioFlinger( 511): start output stream',
+    '09-22 10:24:17.443 I/SurfaceFlinger( 477): frame rendered 1920x1080'
+  ];
+  let logRunning=false, logTimer=null, currentConn='wifi';
+
+  document.querySelectorAll('.nav-btn').forEach(btn=>btn.addEventListener('click',()=>go(btn.dataset.target)));
+  document.querySelectorAll('.conn-tab').forEach(btn=>btn.addEventListener('click',()=>setConnMode(btn.dataset.mode,btn)));
+
+  function go(id){
+    document.querySelectorAll('.section').forEach(s=>s.classList.remove('active'));
+    document.getElementById(id).classList.add('active');
+    document.querySelectorAll('.nav-btn').forEach(b=>b.classList.toggle('active',b.dataset.target===id));
+    window.scrollTo({top:0,behavior:'smooth'});
+  }
+  function setConnMode(mode,btn){
+    currentConn=mode; document.querySelectorAll('.conn-tab').forEach(b=>b.classList.remove('active')); btn.classList.add('active');
+    const el=document.getElementById('conn-fields');
+    if(mode==='usb') el.innerHTML='<div class="col-span-2 text-sm bg-slate-50 border rounded-lg p-3">Cắm cáp USB và bật USB Debugging trên thiết bị.</div>';
+    if(mode==='wifi') el.innerHTML='<div><label class="text-xs text-slate-500">IP thiết bị</label><input id="ip" value="192.168.1.120" class="w-full border rounded-lg px-3 py-2 mt-1"></div><div><label class="text-xs text-slate-500">Port</label><input id="port" value="5555" class="w-full border rounded-lg px-3 py-2 mt-1"></div>';
+    if(mode==='pair') el.innerHTML='<div><label class="text-xs text-slate-500">Pair Port</label><input value="37125" class="w-full border rounded-lg px-3 py-2 mt-1"></div><div><label class="text-xs text-slate-500">Mã 6 số</label><input value="123456" class="w-full border rounded-lg px-3 py-2 mt-1"></div>';
+  }
+  function now(){return new Date().toLocaleTimeString('vi-VN',{hour12:false});}
+  function addLog(msg,color=''){const c=document.getElementById('console'); if(!c)return; c.insertAdjacentHTML('beforeend',`<div class="${color}">[${now()}] ${msg}</div>`); c.scrollTop=c.scrollHeight;}
+  function clearLog(){document.getElementById('console').innerHTML='';}
+  function demoConnect(){addLog('Đang kết nối thiết bị...');setTimeout(()=>{addLog('Kết nối thành công!','text-green-400');demoMsg('Kết nối thành công (demo)');},350)}
+  function demoDisconnect(){addLog('Đã ngắt kết nối','text-amber-300');demoMsg('Đã ngắt thiết bị (demo)')}
+  function keyAction(k){addLog(`Gửi phím/thao tác: ${k}`);demoMsg(`Đã gửi ${k} (demo)`) }
+  function demoMsg(m){const t=document.getElementById('toast');t.textContent=m;t.classList.add('show');clearTimeout(window.__tt);window.__tt=setTimeout(()=>t.classList.remove('show'),2200)}
+  function copySTK(){navigator.clipboard?.writeText('67777777778');demoMsg('Đã sao chép STK 67777777778')}
+
+  function renderApps(data=apps){const root=document.getElementById('appList');root.innerHTML=data.map((a,i)=>`<div class="border rounded-xl p-4 flex flex-wrap gap-3 items-center justify-between"><div class="flex items-center gap-3"><div class="w-11 h-11 rounded-xl bg-blue-600 text-white grid place-items-center font-black">${a.icon}</div><div><div class="font-bold">${a.name}</div><div class="text-xs text-slate-500">${a.pkg} • ${a.type}</div></div></div><div class="flex flex-wrap gap-2 text-xs"><button onclick="appAct('${a.name}','Mở')" class="px-3 py-2 bg-green-50 text-green-700 rounded-lg">Mở</button><button onclick="appAct('${a.name}','Dừng')" class="px-3 py-2 bg-amber-50 text-amber-700 rounded-lg">Dừng</button><button onclick="appAct('${a.name}','Clear Data')" class="px-3 py-2 bg-slate-100 rounded-lg">Clear Data</button><button onclick="appAct('${a.name}','Extract APK')" class="px-3 py-2 bg-blue-50 text-blue-700 rounded-lg">APK ↓</button><button onclick="appAct('${a.name}','Disable')" class="px-3 py-2 bg-purple-50 text-purple-700 rounded-lg">Disable</button><button onclick="appAct('${a.name}','Gỡ')" class="px-3 py-2 bg-red-50 text-red-700 rounded-lg">Gỡ</button></div></div>`).join('')}
+  function filterApps(){const q=document.getElementById('appSearch').value.toLowerCase();renderApps(apps.filter(a=>(a.name+a.pkg).toLowerCase().includes(q)))}
+  function appAct(n,a){addLog(`${a}: ${n}`);demoMsg(`${a} ${n} (demo)`) }
+
+  function renderFiles(){document.getElementById('fileRows').innerHTML=files.map(f=>`<div class="grid grid-cols-[1fr_120px_160px] px-4 py-3 border-t items-center text-sm"><div>${f.kind} <b>${f.name}</b></div><div class="text-slate-500">${f.size}</div><div class="flex gap-2"><button onclick="demoMsg('Download ${f.name} (demo)')" class="text-blue-600">Tải</button><button onclick="demoMsg('Xóa ${f.name} (demo)')" class="text-red-600">Xóa</button></div></div>`).join('')}
+  function showUploads(list){[...list].forEach(f=>files.unshift({name:f.name,size:Math.max(1,Math.round(f.size/1024))+' KB',kind:'📄'}));renderFiles();demoMsg(`Đã thêm ${list.length} file vào danh sách demo`)}
+
+  function quickCmd(c){document.getElementById('terminalInput').value=c;runTerminal()}
+  function runTerminal(){const input=document.getElementById('terminalInput'),out=document.getElementById('terminalOut');const cmd=input.value.trim();if(!cmd)return;let response='OK';if(cmd.includes('getprop'))response='[ro.product.model]: [Geely EX2]\n[ro.build.version.release]: [12]';if(cmd==='wm size')response='Physical size: 1920x1080';if(cmd.includes('pm list packages'))response='package:com.vietmap.live\npackage:com.zing.mp3\npackage:com.android.chrome';out.insertAdjacentHTML('beforeend',`<div class="mt-2 text-white">geely:/ $ ${escapeHtml(cmd)}</div><div class="whitespace-pre-line">${escapeHtml(response)}</div>`);out.scrollTop=out.scrollHeight;input.value=''}
+  function escapeHtml(s){return s.replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[m]))}
+
+  function renderLogcat(){const q=(document.getElementById('logFilter')?.value||'').toLowerCase();document.getElementById('logcatOut').innerHTML=logs.filter(x=>x.toLowerCase().includes(q)).map((x,i)=>`<div class="${i%4===2?'text-amber-300':''}">${escapeHtml(x)}</div>`).join('')}
+  function toggleLogcat(){logRunning=!logRunning;const b=document.getElementById('logBtn');b.textContent=logRunning?'■ Stop':'▶ Start';b.className=logRunning?'px-4 py-2 bg-red-600 text-white rounded-lg font-bold':'px-4 py-2 bg-green-600 text-white rounded-lg font-bold';if(logRunning){logTimer=setInterval(()=>{logs.push(`${new Date().toISOString().slice(5,23).replace('T',' ')} D/GConnect(2048): demo log event ${logs.length+1}`);renderLogcat();const o=document.getElementById('logcatOut');o.scrollTop=o.scrollHeight},1300)}else clearInterval(logTimer)}
+
+  const tools=[['🔄','Reboot','Khởi động lại thiết bị'],['⏻','Power','Gửi phím nguồn'],['🔊','Volume +','Tăng âm lượng'],['🔉','Volume -','Giảm âm lượng'],['📷','Screenshot','Chụp màn hình'],['🧹','Clear temp','Dọn file tạm'],['📡','Restart ADB','Khởi động lại ADB'],['📋','Clipboard','Gửi nội dung clipboard']];
+  function renderTools(){document.getElementById('toolGrid').innerHTML=tools.map(t=>`<button onclick="demoMsg('${t[1]} (demo)')" class="card p-5 text-left hover:-translate-y-1 transition"><div class="text-3xl mb-3">${t[0]}</div><div class="font-black">${t[1]}</div><div class="text-xs text-slate-500 mt-1">${t[2]}</div></button>`).join('')}
+  const baseLib=[
+    {id:'vietmap',name:'VietMap Live',category:'Bản đồ',source:'URL trực tiếp',url:'https://domain-cua-ban.com/apps/vietmap.apk',note:'Ứng dụng bản đồ dành cho xe.'},
+    {id:'zing',name:'Zing MP3',category:'Âm nhạc',source:'URL trực tiếp',url:'https://domain-cua-ban.com/apps/zingmp3.apk',note:'Nghe nhạc trực tuyến.'},
+    {id:'youtube',name:'YouTube',category:'Giải trí',source:'Kho local',url:'',note:'Sử dụng file trong thư mục apks/'},
+    {id:'maps',name:'Google Maps',category:'Bản đồ',source:'URL trực tiếp',url:'https://domain-cua-ban.com/apps/googlemaps.apk',note:'Điều hướng trực tuyến.'},
+    {id:'chrome',name:'Chrome',category:'Trình duyệt',source:'Kho local',url:'',note:'Sử dụng file trong thư mục apks/'},
+    {id:'geelyvoice',name:'GeelyVoice',category:'Tiện ích',source:'GitHub Releases',url:'https://github.com/USER/REPO/releases/latest/download/GeelyVoice.apk',note:'Ví dụ dùng GitHub Releases.'}
+  ];
+  let adminMode=false;
+
+  function getCustomApps(){
+    try{return JSON.parse(localStorage.getItem('gconnect_custom_apps')||'[]')}catch(e){return []}
+  }
+  function saveCustomApps(arr){localStorage.setItem('gconnect_custom_apps', JSON.stringify(arr))}
+  function getAllLib(){return [...getCustomApps(), ...baseLib]}
+
+  function escapeHtml(str=''){
+    return String(str)
+      .replaceAll('&','&amp;')
+      .replaceAll('<','&lt;')
+      .replaceAll('>','&gt;')
+      .replaceAll('"','&quot;')
+      .replaceAll("'",'&#39;')
+  }
+
+  function renderLibrary(){
+    const all=getAllLib();
+    document.getElementById('libraryGrid').innerHTML=all.map((x,i)=>{
+      const showDelete = adminMode && x.custom;
+      return `
+      <div class="border rounded-xl p-4 bg-white hover:shadow-md transition">
+        <div class="flex justify-between gap-2 items-start">
+          <div>
+            <div class="font-black">${escapeHtml(x.name)}</div>
+            <div class="text-xs text-slate-500 mt-1">${escapeHtml(x.category||'Chưa phân loại')}</div>
+          </div>
+          ${x.custom?'<span class="text-[10px] px-2 py-1 rounded-full bg-amber-100 text-amber-700 font-bold">App riêng</span>':''}
+        </div>
+
+        <div class="mt-4 grid grid-cols-2 gap-2">
+          <button onclick="downloadAppDemo(${i})" class="border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-700 py-2.5 rounded-lg font-bold text-sm">⬇ Tải về</button>
+          <button onclick="installLibraryDemo(${i})" class="bg-blue-600 hover:bg-blue-700 text-white py-2.5 rounded-lg font-bold text-sm">🚀 Cài đặt</button>
+        </div>
+
+        ${showDelete?`<button onclick="deleteCustomApp('${escapeHtml(x.id)}')" class="mt-2 w-full bg-red-50 text-red-700 border border-red-200 py-2 rounded-lg font-bold text-sm">🗑 Xóa app riêng</button>`:''}
+      </div>`
+    }).join('')
+  }
+
+  function downloadAppDemo(i){
+    const a=getAllLib()[i];
+    if(!a.url) return demoMsg(`${a.name}: dùng file local trong thư mục apks/`);
+    demoMsg(`Đang tải ${a.name} về máy (demo)`);
+  }
+
+  function installLibraryDemo(i){
+    const a=getAllLib()[i];
+    addLog(`Chuẩn bị cài ${a.name} từ ${a.source}`);
+    demoMsg(`Cài ${a.name} lên xe (demo)`);
+  }
+
+  function toggleAdminMode(){
+    if(adminMode){
+      adminMode=false;
+      document.getElementById('adminPanel').classList.add('hidden');
+      document.getElementById('adminToggleBtn').innerText='🔐 Chế độ Admin';
+      demoMsg('Đã tắt chế độ Admin');
+      renderLibrary();
+      return;
+    }
+    const pass=prompt('Nhập mật khẩu Admin (demo):');
+    if(pass!=='admin123') return demoMsg('Sai mật khẩu Admin');
+    adminMode=true;
+    document.getElementById('adminPanel').classList.remove('hidden');
+    document.getElementById('adminToggleBtn').innerText='🔓 Tắt Admin';
+    demoMsg('Đã bật chế độ Admin');
+    renderLibrary();
+  }
+
+  function adminAddApp(){
+    if(!adminMode) return demoMsg('Hãy bật chế độ Admin trước');
+    const name=(document.getElementById('adminAppName').value||'').trim();
+    const category=(document.getElementById('adminAppCategory').value||'').trim()||'Tùy chỉnh';
+    const source=(document.getElementById('adminAppSource').value||'').trim()||'URL trực tiếp';
+    const url=(document.getElementById('adminAppUrl').value||'').trim();
+    const note=(document.getElementById('adminAppNote').value||'').trim();
+    if(!name) return demoMsg('Nhập tên ứng dụng');
+    const custom=getCustomApps();
+    custom.unshift({
+      id:'custom_'+Date.now(),
+      name, category, source, url, note,
+      custom:true
+    });
+    saveCustomApps(custom);
+    ['adminAppName','adminAppCategory','adminAppSource','adminAppUrl','adminAppNote'].forEach(id=>document.getElementById(id).value='');
+    renderLibrary();
+    demoMsg(`Đã thêm ứng dụng riêng: ${name}`);
+  }
+
+  function deleteCustomApp(id){
+    let custom=getCustomApps();
+    custom=custom.filter(x=>x.id!==id);
+    saveCustomApps(custom);
+    renderLibrary();
+    demoMsg('Đã xóa app riêng');
+  }
+
+  function resetCustomApps(){
+    if(!adminMode) return demoMsg('Hãy bật chế độ Admin trước');
+    if(!confirm('Xóa toàn bộ ứng dụng riêng đã thêm?')) return;
+    saveCustomApps([]);
+    renderLibrary();
+    demoMsg('Đã xóa toàn bộ app riêng');
+  }
+
+  function renderDevice(){const d=[['Model','Geely EX2'],['Android','12'],['CPU','MediaTek MT8788'],['RAM','6 GB'],['Storage','64 GB'],['Resolution','1920 × 1080'],['DPI','160'],['Build','GConnect Demo Build']];document.getElementById('deviceInfo').innerHTML=d.map(x=>`<div class="flex justify-between border-b pb-2"><span class="text-slate-500">${x[0]}</span><b>${x[1]}</b></div>`).join('')}
+  renderApps();renderFiles();renderLogcat();renderTools();renderLibrary();renderDevice();
+</script>
+</body>
+</html>
