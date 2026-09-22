@@ -31,6 +31,11 @@ const (
 )
 
 var (
+	edition    = "customer"
+	appVersion = "2.3.0"
+)
+
+var (
 	exeDir        string
 	adbExecutable     string
 	scrcpyExecutable string
@@ -94,7 +99,7 @@ func main() {
 	}
 	scrcpyExecutable = filepath.Join(exeDir, "scrcpy", scrcpyName)
 	ensureDirs()
-	setConsoleTitle("GConnect - ADB Manager")
+	setConsoleTitle("GConnect - ADB Manager - " + strings.ToUpper(edition))
 	installConsoleCloseHandler(cleanupExternalProcesses)
 	defer cleanupExternalProcesses()
 
@@ -113,7 +118,7 @@ func main() {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/health", func(w http.ResponseWriter, r *http.Request) {
-		jsonOK(w, map[string]any{"version": "2.2.9", "addr": listenAddr, "scrcpy": scrcpyAvailable()})
+		jsonOK(w, map[string]any{"version": appVersion, "edition": edition, "addr": listenAddr, "scrcpy": scrcpyAvailable()})
 	})
 	mux.HandleFunc("/api/check", handleCheck)
 	mux.HandleFunc("/api/devices", handleDevices)
@@ -149,8 +154,11 @@ func main() {
 	mux.HandleFunc("/api/library/remote", handleRemoteLibrary)
 	mux.HandleFunc("/api/library/download", handleRemoteDownload)
 	mux.HandleFunc("/api/library/install", handleRemoteInstall)
-	mux.HandleFunc("/api/admin/login", handleAdminLogin)
-	mux.HandleFunc("/api/admin/apps", handleAdminApps)
+	if edition == "publisher" {
+		mux.HandleFunc("/api/admin/login", handleAdminLogin)
+		mux.HandleFunc("/api/admin/apps", handleAdminApps)
+		mux.HandleFunc("/api/admin/apps/export", handleAdminAppsExport)
+	}
 	mux.HandleFunc("/api/app/exit", handleAppExit)
 
 	publicDir := filepath.Join(exeDir, "public")
@@ -160,7 +168,7 @@ func main() {
 	if os.Getenv("GCONNECT_NO_BROWSER") != "1" {
 		go func() { time.Sleep(500 * time.Millisecond); _ = openBrowser(baseURL) }()
 	}
-	fmt.Printf("[+] GConnect - ADB Manager dang chay tai %s\n", baseURL)
+	fmt.Printf("[+] GConnect %s (%s) dang chay tai %s\n", appVersion, strings.ToUpper(edition), baseURL)
 	fmt.Println("[+] Dong cua so nay hoac bam \"Thoat GConnect\" tren web de thoat.")
 	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		log.Fatal(err)
@@ -178,9 +186,11 @@ func ensureDirs() {
 	for _, d := range []string{"public", "config", "apks", "uploads", "temp"} {
 		_ = os.MkdirAll(filepath.Join(exeDir, d), 0755)
 	}
-	s := filepath.Join(exeDir, "config", "settings.json")
-	if _, e := os.Stat(s); os.IsNotExist(e) {
-		_ = os.WriteFile(s, []byte("{\n  \"adminPassword\": \"admin123\"\n}\n"), 0644)
+	if edition == "publisher" {
+		s := filepath.Join(exeDir, "config", "settings.json")
+		if _, e := os.Stat(s); os.IsNotExist(e) {
+			_ = os.WriteFile(s, []byte("{\n  \"adminPassword\": \"admin123\"\n}\n"), 0644)
+		}
 	}
 	a := filepath.Join(exeDir, "config", "apps.json")
 	if _, e := os.Stat(a); os.IsNotExist(e) {
@@ -1224,6 +1234,10 @@ func loadSettings() (settings, error) {
 }
 func newToken() string { b := make([]byte, 24); _, _ = rand.Read(b); return hex.EncodeToString(b) }
 func handleAdminLogin(w http.ResponseWriter, r *http.Request) {
+	if edition != "publisher" {
+		http.NotFound(w, r)
+		return
+	}
 	var q struct {
 		Password string `json:"password"`
 	}
@@ -1260,7 +1274,26 @@ func isAdmin(r *http.Request) bool {
 	}
 	return true
 }
+func handleAdminAppsExport(w http.ResponseWriter, r *http.Request) {
+	if edition != "publisher" {
+		http.NotFound(w, r)
+		return
+	}
+	if !isAdmin(r) {
+		jsonErr(w, 401, errors.New("chưa đăng nhập admin"))
+		return
+	}
+	p := appsPath()
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Content-Disposition", `attachment; filename="apps.json"`)
+	http.ServeFile(w, r, p)
+}
+
 func handleAdminApps(w http.ResponseWriter, r *http.Request) {
+	if edition != "publisher" {
+		http.NotFound(w, r)
+		return
+	}
 	if !isAdmin(r) {
 		jsonErr(w, 401, errors.New("chưa đăng nhập admin"))
 		return
