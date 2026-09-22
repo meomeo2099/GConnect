@@ -99,7 +99,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path dist/GConnect/uploads | Out-Null
           Copy-Item THIRD_PARTY_NOTICES.txt dist/GConnect/ -ErrorAction SilentlyContinue
           @"
-          GCONNECT v2.2.6 STABLE - BAN WINDOWS DUNG NGAY
+          GCONNECT v2.2.7 STABLE - BAN WINDOWS DUNG NGAY
 
           1. Giai nen TOAN BO file ZIP.
           2. Chay GConnect.exe. Mot cua so console chinh se duoc giu mo.
@@ -175,13 +175,13 @@ jobs:
       - name: Create ZIP
         shell: pwsh
         run: |
-          Compress-Archive -Path dist/GConnect -DestinationPath dist/GConnect-v2.2.6-Stable-Windows-console-scrcpy.zip -Force
-          Get-FileHash dist/GConnect-v2.2.6-Stable-Windows-console-scrcpy.zip -Algorithm SHA256 | Format-List
+          Compress-Archive -Path dist/GConnect -DestinationPath dist/GConnect-v2.2.7-Stable-Windows-console-scrcpy.zip -Force
+          Get-FileHash dist/GConnect-v2.2.7-Stable-Windows-console-scrcpy.zip -Algorithm SHA256 | Format-List
 
       - name: Upload Windows ZIP
         uses: actions/upload-artifact@v4
         with:
-          name: GConnect-v2.2.6-Stable-Windows-console-scrcpy
-          path: dist/GConnect-v2.2.6-Stable-Windows-console-scrcpy.zip
+          name: GConnect-v2.2.7-Stable-Windows-console-scrcpy
+          path: dist/GConnect-v2.2.7-Stable-Windows-console-scrcpy.zip
           if-no-files-found: error
           retention-days: 90
