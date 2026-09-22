@@ -210,6 +210,7 @@ func adbArgs(args ...string) []string {
 }
 func runADB(ctx context.Context, args ...string) (string, error) {
 	cmd := exec.CommandContext(ctx, adbExecutable, adbArgs(args...)...)
+	prepareHiddenCommand(cmd)
 	b, err := cmd.CombinedOutput()
 	s := strings.TrimSpace(string(b))
 	if err != nil {
@@ -222,6 +223,7 @@ func runADB(ctx context.Context, args ...string) (string, error) {
 }
 func runADBNoDevice(ctx context.Context, args ...string) (string, error) {
 	cmd := exec.CommandContext(ctx, adbExecutable, args...)
+	prepareHiddenCommand(cmd)
 	b, err := cmd.CombinedOutput()
 	s := strings.TrimSpace(string(b))
 	if err != nil {
@@ -234,6 +236,7 @@ func runADBNoDevice(ctx context.Context, args ...string) (string, error) {
 }
 func adbBinary(ctx context.Context, args ...string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, adbExecutable, adbArgs(args...)...)
+	prepareHiddenCommand(cmd)
 	var errBuf strings.Builder
 	cmd.Stderr = &errBuf
 	b, err := cmd.Output()
@@ -1393,7 +1396,9 @@ func slug(s string) string {
 func openBrowser(u string) error {
 	switch runtime.GOOS {
 	case "windows":
-		return exec.Command("cmd", "/c", "start", "", u).Start()
+		cmd := exec.Command("cmd", "/c", "start", "", u)
+		prepareHiddenCommand(cmd)
+		return cmd.Start()
 	case "darwin":
 		return exec.Command("open", u).Start()
 	default:
