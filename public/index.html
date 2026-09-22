@@ -51,7 +51,7 @@
       <button class="nav-btn w-full text-left px-4 py-3 rounded-xl" data-target="library">🧰 <span class="ml-3">Kho ứng dụng</span></button>
     </nav>
     <div class="mt-auto p-4 text-xs text-slate-400 border-t border-white/10">
-      <div class="font-semibold text-slate-200">GConnect UI Demo v1.0</div>
+      <div class="font-semibold text-slate-200">GConnect v2.1 • scrcpy</div>
       <div class="mt-1">Made with ❤️ by THT</div>
     </div>
   </aside>
@@ -169,10 +169,46 @@
     <!-- SCREEN -->
     <section id="screen" class="section">
       <div class="card p-5">
-        <div class="flex justify-between items-center mb-4"><div><div class="font-black text-xl">Điều khiển màn hình</div><div class="text-sm text-slate-500">Ảnh màn hình thật qua ADB. Nhấp để tap, kéo để swipe.</div></div><div class="flex gap-2"><button onclick="startScreen()" class="px-4 py-2 bg-green-600 text-white rounded-lg font-bold">▶ Start</button><button onclick="stopScreen()" class="px-4 py-2 border rounded-lg font-bold">■ Stop</button></div></div>
-        <div class="fake-screen rounded-xl h-[520px] text-white flex items-center justify-center overflow-hidden border border-slate-800"><img id="screenImg" class="max-w-full max-h-full object-contain select-none" draggable="false" alt="Màn hình xe"></div>
-        <div class="grid grid-cols-2 md:grid-cols-8 gap-2 mt-4"><button onclick="keyAction('Back')" class="border rounded-lg py-2">Back</button><button onclick="keyAction('Home')" class="border rounded-lg py-2">Home</button><button onclick="keyAction('Recent')" class="border rounded-lg py-2">Recent</button><button onclick="keyAction('Power')" class="border rounded-lg py-2">Power</button><button onclick="keyAction('Vol-')" class="border rounded-lg py-2">Vol -</button><button onclick="keyAction('Vol+')" class="border rounded-lg py-2">Vol +</button><button onclick="downloadScreenshot()" class="border rounded-lg py-2">Screenshot</button><button onclick="fullscreenScreen()" class="border rounded-lg py-2">Fullscreen</button></div>
-        <div class="flex gap-2 mt-3"><input id="screenText" class="flex-1 border rounded-lg px-3 py-2" placeholder="Nhập chữ gửi lên thiết bị"><button onclick="sendScreenText()" class="bg-blue-600 text-white px-5 rounded-lg font-bold">Gửi</button></div>
+        <div class="flex flex-wrap justify-between items-start gap-4 mb-5">
+          <div>
+            <div class="font-black text-xl">Điều khiển màn hình bằng scrcpy</div>
+            <div class="text-sm text-slate-500 mt-1">Mở cửa sổ điều khiển native để hình ảnh mượt và thao tác chuột/bàn phím có độ trễ thấp.</div>
+          </div>
+          <div id="scrcpyStatus" class="px-3 py-2 rounded-xl bg-slate-100 text-slate-600 text-sm font-bold">Đang kiểm tra scrcpy...</div>
+        </div>
+
+        <div class="grid lg:grid-cols-[1fr_320px] gap-4">
+          <div class="fake-screen rounded-xl min-h-[420px] text-white flex items-center justify-center overflow-hidden border border-slate-800 relative">
+            <div class="text-center px-6 relative z-10">
+              <div class="text-6xl mb-4">🖥️</div>
+              <div class="text-2xl font-black">scrcpy Control</div>
+              <div class="text-slate-300 mt-2 max-w-xl">Khi bấm <b>Mở điều khiển</b>, GConnect sẽ mở một cửa sổ scrcpy riêng. Bạn có thể click, kéo, nhập bàn phím, copy/paste và điều khiển trực tiếp trên cửa sổ đó.</div>
+              <button onclick="refreshScreenPreview()" class="mt-5 px-4 py-2 rounded-lg bg-white/10 hover:bg-white/20 border border-white/20 font-bold">📷 Xem ảnh chụp hiện tại</button>
+              <img id="screenImg" class="max-w-full max-h-[300px] object-contain select-none mx-auto mt-4 hidden rounded-lg border border-white/20" draggable="false" alt="Màn hình xe">
+            </div>
+          </div>
+
+          <div class="space-y-4">
+            <div class="border rounded-xl p-4 bg-slate-50">
+              <div class="font-black mb-3">Cấu hình scrcpy</div>
+              <label class="text-xs text-slate-500">FPS tối đa</label>
+              <select id="scrcpyFps" class="w-full border rounded-lg px-3 py-2 mt-1 mb-3 bg-white"><option value="30" selected>30 FPS - ổn định</option><option value="45">45 FPS</option><option value="60">60 FPS - mượt nhất</option></select>
+              <label class="text-xs text-slate-500">Độ phân giải tối đa</label>
+              <select id="scrcpySize" class="w-full border rounded-lg px-3 py-2 mt-1 mb-3 bg-white"><option value="1280">1280 px - nhẹ</option><option value="1600">1600 px</option><option value="1920" selected>1920 px - Full HD</option></select>
+              <label class="flex items-center gap-2 text-sm"><input id="scrcpyAudio" type="checkbox"> Bật âm thanh từ xe</label>
+            </div>
+
+            <button onclick="startScrcpy(false)" class="w-full py-3 rounded-xl bg-green-600 hover:bg-green-700 text-white font-black">▶ Mở điều khiển scrcpy</button>
+            <button onclick="startScrcpy(true)" class="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-black">⛶ Mở toàn màn hình</button>
+            <button onclick="stopScrcpy()" class="w-full py-3 rounded-xl border border-red-200 bg-red-50 hover:bg-red-100 text-red-700 font-black">■ Đóng scrcpy</button>
+
+            <div class="border rounded-xl p-4 text-xs text-slate-500 leading-5">
+              <b class="text-slate-700">Mặc định khuyên dùng:</b> 30 FPS + 1920 px + tắt audio. Nếu Wi-Fi mạnh và đầu xe xử lý tốt, có thể tăng lên 60 FPS.
+            </div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 md:grid-cols-7 gap-2 mt-4"><button onclick="keyAction('Back')" class="border rounded-lg py-2">Back</button><button onclick="keyAction('Home')" class="border rounded-lg py-2">Home</button><button onclick="keyAction('Recent')" class="border rounded-lg py-2">Recent</button><button onclick="keyAction('Power')" class="border rounded-lg py-2">Power</button><button onclick="keyAction('Vol-')" class="border rounded-lg py-2">Vol -</button><button onclick="keyAction('Vol+')" class="border rounded-lg py-2">Vol +</button><button onclick="downloadScreenshot()" class="border rounded-lg py-2">Screenshot</button></div>
       </div>
     </section>
 
@@ -264,7 +300,7 @@
 
 <script>
 const API='';
-let currentConn='wifi', apps=[], filteredApps=[], currentPath='/sdcard/Download', logRunning=false, logTimer=null, screenTimer=null, screenDrag=null, adminToken='';
+let currentConn='wifi', apps=[], filteredApps=[], currentPath='/sdcard/Download', logRunning=false, logTimer=null, adminToken='';
 
 function now(){return new Date().toLocaleTimeString('vi-VN',{hour12:false})}
 function addLog(msg,color=''){const c=document.getElementById('console'); if(!c)return; c.insertAdjacentHTML('beforeend',`<div class="${color}">[${now()}] ${escapeHtml(String(msg))}</div>`); c.scrollTop=c.scrollHeight}
@@ -273,7 +309,7 @@ function demoMsg(m){const t=document.getElementById('toast');t.textContent=m;t.c
 function escapeHtml(s=''){return String(s).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[m]))}
 async function api(path,opt={}){const res=await fetch(path,opt);let data;try{data=await res.json()}catch{throw new Error(`HTTP ${res.status}`)};if(!res.ok||data.success===false)throw new Error(data.message||`HTTP ${res.status}`);return data}
 async function post(path,obj,headers={}){return api(path,{method:'POST',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(obj)})}
-function go(id){document.querySelectorAll('.section').forEach(s=>s.classList.remove('active'));document.getElementById(id).classList.add('active');document.querySelectorAll('.nav-btn').forEach(b=>b.classList.toggle('active',b.dataset.target===id));window.scrollTo({top:0,behavior:'smooth'});if(id==='apps')loadApps();if(id==='files')loadFiles();if(id==='device')loadDeviceInfo();if(id==='library')loadLibrary();if(id==='screen')startScreen()}
+function go(id){document.querySelectorAll('.section').forEach(s=>s.classList.remove('active'));document.getElementById(id).classList.add('active');document.querySelectorAll('.nav-btn').forEach(b=>b.classList.toggle('active',b.dataset.target===id));window.scrollTo({top:0,behavior:'smooth'});if(id==='apps')loadApps();if(id==='files')loadFiles();if(id==='device')loadDeviceInfo();if(id==='library')loadLibrary();if(id==='screen')refreshScrcpyStatus()}
 document.querySelectorAll('.nav-btn').forEach(btn=>btn.addEventListener('click',()=>go(btn.dataset.target)));
 document.querySelectorAll('.conn-tab').forEach(btn=>btn.addEventListener('click',()=>setConnMode(btn.dataset.mode,btn)));
 
@@ -313,14 +349,13 @@ function renderLogcat(){const q=(document.getElementById('logFilter')?.value||''
 function toggleLogcat(){logRunning=!logRunning;const b=document.getElementById('logBtn');b.textContent=logRunning?'■ Stop':'▶ Start';b.className=logRunning?'px-4 py-2 bg-red-600 text-white rounded-lg font-bold':'px-4 py-2 bg-green-600 text-white rounded-lg font-bold';if(logRunning){refreshLogcat();logTimer=setInterval(refreshLogcat,2500)}else clearInterval(logTimer)}
 
 function updateScreen(img){img.src='/api/screen/frame?t='+Date.now()}
-function startScreen(){stopScreen();const img=document.getElementById('screenImg');updateScreen(img);screenTimer=setInterval(()=>updateScreen(img),900)}
-function stopScreen(){if(screenTimer){clearInterval(screenTimer);screenTimer=null}}
-function startOverviewScreen(){const img=document.getElementById('overviewScreenImg');if(!img)return;img.classList.remove('hidden');document.getElementById('overviewScreenPlaceholder').classList.add('hidden');updateScreen(img);setInterval(()=>{if(document.getElementById('overview').classList.contains('active'))updateScreen(img)},2200)}
-async function keyAction(k){if(k==='Screenshot'){downloadScreenshot();return}if(k==='Fullscreen'){fullscreenScreen();return}if(k==='Rotate'){demoMsg('Xoay màn hình tùy thiết bị; dùng Terminal nếu cần.');return}try{await post('/api/screen/key',{key:k});demoMsg('Đã gửi '+k)}catch(e){demoMsg(e.message)}}
+function refreshScreenPreview(){const img=document.getElementById('screenImg');if(!img)return;img.classList.remove('hidden');updateScreen(img)}
+function startOverviewScreen(){const img=document.getElementById('overviewScreenImg');if(!img)return;img.classList.remove('hidden');document.getElementById('overviewScreenPlaceholder').classList.add('hidden');updateScreen(img)}
+async function refreshScrcpyStatus(){const el=document.getElementById('scrcpyStatus');if(!el)return;try{const r=await api('/api/scrcpy/status'),d=r.data||{};if(!d.available){el.className='px-3 py-2 rounded-xl bg-red-50 text-red-700 text-sm font-bold';el.textContent='❌ Chưa có scrcpy trong gói';return}if(d.running){el.className='px-3 py-2 rounded-xl bg-green-50 text-green-700 text-sm font-bold';el.textContent='● scrcpy đang chạy'+(d.pid?' • PID '+d.pid:'')}else{el.className='px-3 py-2 rounded-xl bg-blue-50 text-blue-700 text-sm font-bold';el.textContent='✓ scrcpy v'+(d.version||'4.1')+' sẵn sàng'}}catch(e){el.className='px-3 py-2 rounded-xl bg-red-50 text-red-700 text-sm font-bold';el.textContent='Lỗi: '+e.message}}
+async function startScrcpy(fullscreen=false){const fps=parseInt(document.getElementById('scrcpyFps')?.value||'30',10),maxSize=parseInt(document.getElementById('scrcpySize')?.value||'1920',10),audio=!!document.getElementById('scrcpyAudio')?.checked;try{demoMsg('Đang mở scrcpy...');const r=await post('/api/scrcpy/start',{fullscreen,audio,maxFps:fps,maxSize});demoMsg(r.message||'Đã mở scrcpy');setTimeout(refreshScrcpyStatus,700)}catch(e){demoMsg('Lỗi scrcpy: '+e.message);refreshScrcpyStatus()}}
+async function stopScrcpy(){try{const r=await api('/api/scrcpy/stop',{method:'POST'});demoMsg(r.message||'Đã đóng scrcpy');setTimeout(refreshScrcpyStatus,400)}catch(e){demoMsg(e.message)}}
+async function keyAction(k){if(k==='Screenshot'){downloadScreenshot();return}if(k==='Fullscreen'){startScrcpy(true);return}if(k==='Rotate'){demoMsg('Có thể xoay trực tiếp bằng phím tắt scrcpy.');return}try{await post('/api/screen/key',{key:k});demoMsg('Đã gửi '+k)}catch(e){demoMsg(e.message)}}
 function downloadScreenshot(){window.location='/api/screen/frame?download=1&t='+Date.now()}
-function fullscreenScreen(){document.getElementById('screenImg')?.requestFullscreen?.()}
-async function sendScreenText(){const t=document.getElementById('screenText').value;if(!t)return;try{await post('/api/screen/text',{text:t});demoMsg('Đã gửi văn bản')}catch(e){demoMsg(e.message)}}
-function attachScreenGestures(){const img=document.getElementById('screenImg');if(!img)return;const pos=e=>{const r=img.getBoundingClientRect(),w=img.naturalWidth||1920,h=img.naturalHeight||1080;return{x:Math.round((e.clientX-r.left)*w/r.width),y:Math.round((e.clientY-r.top)*h/r.height)}};img.addEventListener('mousedown',e=>screenDrag={...pos(e),t:Date.now()});img.addEventListener('mouseup',async e=>{if(!screenDrag)return;const p=pos(e),d=Date.now()-screenDrag.t,dx=Math.abs(p.x-screenDrag.x),dy=Math.abs(p.y-screenDrag.y),s=screenDrag;screenDrag=null;try{if(dx<15&&dy<15)await post('/api/screen/tap',{X:p.x,Y:p.y});else await post('/api/screen/swipe',{X1:s.x,Y1:s.y,X2:p.x,Y2:p.y,Duration:Math.max(100,Math.min(1500,d))})}catch(err){demoMsg(err.message)}})}
 
 const tools=[['🔄','Reboot','Khởi động lại thiết bị','reboot'],['📡','Restart ADB','Khởi động lại ADB trên PC','restart-adb'],['📷','Screenshot','Chụp màn hình','screenshot'],['🏠','Home','Về màn hình chính','Home'],['←','Back','Quay lại','Back'],['▢','Recent','Đa nhiệm','Recent'],['🔊','Volume +','Tăng âm lượng','Vol+'],['🔉','Volume -','Giảm âm lượng','Vol-']];
 function renderTools(){document.getElementById('toolGrid').innerHTML=tools.map(t=>`<button onclick="toolAction('${t[3]}')" class="card p-5 text-left hover:-translate-y-1 transition"><div class="text-3xl mb-3">${t[0]}</div><div class="font-black">${t[1]}</div><div class="text-xs text-slate-500 mt-1">${t[2]}</div></button>`).join('')}
@@ -338,7 +373,7 @@ async function deleteAdmin(id){if(!confirm('Xóa app này?'))return;try{await ap
 async function resetCustomApps(){if(!adminToken)return;if(!confirm('Xóa toàn bộ ứng dụng khỏi kho?'))return;for(const x of [...(window._adminApps||[])])await deleteAdmin(x.id)}
 function copySTK(){navigator.clipboard?.writeText('67777777778');demoMsg('Đã sao chép STK 67777777778')}
 
-window.addEventListener('load',async()=>{renderTools();attachScreenGestures();const ds=await refreshDevices();if(ds.length)await loadDeviceInfo();await loadLibrary();startOverviewScreen()});
+window.addEventListener('load',async()=>{renderTools();const ds=await refreshDevices();if(ds.length)await loadDeviceInfo();await loadLibrary();startOverviewScreen()});
 </script>
 </body>
 </html>
