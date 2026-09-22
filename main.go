@@ -113,7 +113,7 @@ func main() {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/health", func(w http.ResponseWriter, r *http.Request) {
-		jsonOK(w, map[string]any{"version": "2.2.6", "addr": listenAddr, "scrcpy": scrcpyAvailable()})
+		jsonOK(w, map[string]any{"version": "2.2.7", "addr": listenAddr, "scrcpy": scrcpyAvailable()})
 	})
 	mux.HandleFunc("/api/check", handleCheck)
 	mux.HandleFunc("/api/devices", handleDevices)
@@ -518,23 +518,63 @@ func allowedSD(p string) bool {
 	return p == "/sdcard" || strings.HasPrefix(p, "/sdcard/") || p == "/storage/emulated/0" || strings.HasPrefix(p, "/storage/emulated/0/")
 }
 func shQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", "'\\''") + "'" }
-func handleFiles(w http.ResponseWriter, r *http.Request) {
-	dir := r.URL.Query().Get("path")
-	if dir == "" {
-		dir = "/sdcard/Download"
+func chooseBrowseDir(requested string, exists func(string) bool) (string, error) {
+	requested = filepath.ToSlash(strings.TrimSpace(requested))
+	if requested == "" {
+		requested = "/sdcard/Download"
 	}
-	if !allowedSD(dir) {
+	candidates := []string{requested, "/sdcard", "/storage/emulated/0"}
+	seen := map[string]bool{}
+	for _, dir := range candidates {
+		dir = strings.TrimRight(filepath.ToSlash(strings.TrimSpace(dir)), "/")
+		if dir == "" || seen[dir] || !allowedSD(dir) {
+			continue
+		}
+		seen[dir] = true
+		if exists(dir) {
+			return dir, nil
+		}
+	}
+	return "", errors.New("không tìm thấy bộ nhớ dùng chung /sdcard trên thiết bị")
+}
+
+func remoteDirExists(ctx context.Context, dir string) bool {
+	probe := strings.TrimRight(dir, "/") + "/."
+	_, err := runADB(ctx, "shell", "ls", "-d", probe)
+	return err == nil
+}
+
+func buildFileListScript(dir string) string {
+	return fmt.Sprintf(`d=%s; for f in "$d"/* "$d"/.[!.]*; do [ -e "$f" ] || continue; n=${f##*/}; if [ -d "$f" ]; then printf 'D|%%s|0\\n' "$n"; else s=$(wc -c < "$f" 2>/dev/null); printf 'F|%%s|%%s\\n' "$n" "$s"; fi; done`, shQuote(dir))
+}
+
+func handleFiles(w http.ResponseWriter, r *http.Request) {
+	requested := r.URL.Query().Get("path")
+	if requested == "" {
+		requested = "/sdcard/Download"
+	}
+	if !allowedSD(requested) {
 		jsonErr(w, 400, errors.New("chỉ cho phép duyệt /sdcard"))
 		return
 	}
-	script := fmt.Sprintf(`d=%s; [ -d "$d" ] || exit 2; for f in "$d"/* "$d"/.[!.]*; do [ -e "$f" ] || continue; n=${f##*/}; if [ -d "$f" ]; then printf 'D|%%s|0\n' "$n"; else s=$(wc -c < "$f" 2>/dev/null); printf 'F|%%s|%%s\n' "$n" "$s"; fi; done`, shQuote(dir))
+
 	ctx, c := ctx20(r)
 	defer c()
-	out, err := shell(ctx, script)
-	if err != nil && strings.TrimSpace(out) == "" {
+
+	dir, err := chooseBrowseDir(requested, func(candidate string) bool {
+		return remoteDirExists(ctx, candidate)
+	})
+	if err != nil {
 		jsonErr(w, 500, err)
 		return
 	}
+
+	out, err := shell(ctx, buildFileListScript(dir))
+	if err != nil && strings.TrimSpace(out) == "" {
+		jsonErr(w, 500, fmt.Errorf("không thể đọc thư mục %s: %w", dir, err))
+		return
+	}
+
 	var items []fileItem
 	for _, l := range strings.Split(out, "\n") {
 		p := strings.SplitN(l, "|", 3)
@@ -542,10 +582,16 @@ func handleFiles(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		sz, _ := strconv.ParseInt(strings.TrimSpace(p[2]), 10, 64)
-		items = append(items, fileItem{Name: p[1], Path: strings.TrimRight(dir, "/") + "/" + p[1], Dir: p[0] == "D", Size: sz})
+		items = append(items, fileItem{
+			Name: p[1],
+			Path: strings.TrimRight(dir, "/") + "/" + p[1],
+			Dir:  p[0] == "D",
+			Size: sz,
+		})
 	}
 	jsonOK(w, map[string]any{"path": dir, "items": items})
 }
+
 func handleFileUpload(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseMultipartForm(512 << 20); err != nil {
 		jsonErr(w, 400, err)
