@@ -5,6 +5,7 @@ package main
 import (
 	"os/exec"
 	"syscall"
+	"unsafe"
 )
 
 const createNoWindow = 0x08000000
@@ -16,4 +17,15 @@ func prepareHiddenCommand(cmd *exec.Cmd) {
 		HideWindow:    true,
 		CreationFlags: createNoWindow,
 	}
+}
+
+
+func setConsoleTitle(title string) {
+	kernel32 := syscall.NewLazyDLL("kernel32.dll")
+	proc := kernel32.NewProc("SetConsoleTitleW")
+	ptr, err := syscall.UTF16PtrFromString(title)
+	if err != nil {
+		return
+	}
+	_, _, _ = proc.Call(uintptr(unsafe.Pointer(ptr)))
 }
