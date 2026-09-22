@@ -53,7 +53,11 @@ jobs:
             'id="adminToggleBtn"',
             'function initEdition()',
             'function exportAppsConfig()',
-            '/api/admin/apps/export'
+            '/api/admin/apps/export',
+            '/api/library/cache/start',
+            '/api/library/cache/status',
+            '/api/library/cache/install',
+            'Đã xóa file tải khỏi GConnect/apks/downloads'
           )
           foreach ($needle in $required) {
             if (-not $html.Contains($needle)) { throw "Thieu frontend control: $needle" }
@@ -70,8 +74,8 @@ jobs:
           New-Item -ItemType Directory -Force -Path dist/GConnect-User | Out-Null
           New-Item -ItemType Directory -Force -Path dist/GConnect-Publisher | Out-Null
 
-          go build -trimpath -ldflags="-s -w -X main.edition=customer -X main.appVersion=2.3.0" -o dist/GConnect-User/GConnect.exe .
-          go build -trimpath -ldflags="-s -w -X main.edition=publisher -X main.appVersion=2.3.0" -o dist/GConnect-Publisher/GConnect.exe .
+          go build -trimpath -ldflags="-s -w -X main.edition=customer -X main.appVersion=2.3.1" -o dist/GConnect-User/GConnect.exe .
+          go build -trimpath -ldflags="-s -w -X main.edition=publisher -X main.appVersion=2.3.1" -o dist/GConnect-Publisher/GConnect.exe .
 
       - name: Download official Android Platform Tools
         shell: pwsh
@@ -116,7 +120,7 @@ jobs:
           Remove-Item "dist/GConnect-User/config/settings.json" -Force -ErrorAction SilentlyContinue
 
           @"
-          GCONNECT v2.3.0 USER
+          GCONNECT v2.3.1 USER
 
           Ban danh cho nguoi dung/khach.
           - Khong co che do Admin.
@@ -127,7 +131,7 @@ jobs:
           "@ | Set-Content -Encoding UTF8 "dist/GConnect-User/README.txt"
 
           @"
-          GCONNECT v2.3.0 PUBLISHER
+          GCONNECT v2.3.1 PUBLISHER
 
           Ban danh rieng cho nguoi quan tri/phat hanh.
           - Co Che do Admin.
@@ -164,6 +168,9 @@ jobs:
 
             $devices = Invoke-RestMethod -Uri "http://127.0.0.1:8341/api/devices" -TimeoutSec 10
             if ($devices.success -ne $true) { throw "User API devices that bai" }
+
+            $cache = Invoke-RestMethod -Uri "http://127.0.0.1:8341/api/library/cache/status?id=geelyvoice" -TimeoutSec 5
+            if ($cache.success -ne $true) { throw "User library cache status that bai" }
 
             $adminStatus = 0
             try {
@@ -208,6 +215,9 @@ jobs:
             }
             if (-not $health -or $health.data.edition -ne "publisher") { throw "Publisher edition health sai" }
 
+            $cache = Invoke-RestMethod -Uri "http://127.0.0.1:8341/api/library/cache/status?id=geelyvoice" -TimeoutSec 5
+            if ($cache.success -ne $true) { throw "Publisher library cache status that bai" }
+
             $login = Invoke-RestMethod -Uri "http://127.0.0.1:8341/api/admin/login" -Method Post -ContentType "application/json" -Body '{"password":"admin123"}' -TimeoutSec 5
             if ($login.success -ne $true -or [string]::IsNullOrWhiteSpace($login.data.token)) { throw "Publisher admin login that bai" }
             $token = $login.data.token
@@ -228,23 +238,23 @@ jobs:
       - name: Create ZIPs
         shell: pwsh
         run: |
-          Compress-Archive -Path dist/GConnect-User -DestinationPath dist/GConnect-v2.3.0-USER.zip -Force
-          Compress-Archive -Path dist/GConnect-Publisher -DestinationPath dist/GConnect-v2.3.0-PUBLISHER.zip -Force
-          Get-FileHash dist/GConnect-v2.3.0-USER.zip -Algorithm SHA256 | Format-List
-          Get-FileHash dist/GConnect-v2.3.0-PUBLISHER.zip -Algorithm SHA256 | Format-List
+          Compress-Archive -Path dist/GConnect-User -DestinationPath dist/GConnect-v2.3.1-USER.zip -Force
+          Compress-Archive -Path dist/GConnect-Publisher -DestinationPath dist/GConnect-v2.3.1-PUBLISHER.zip -Force
+          Get-FileHash dist/GConnect-v2.3.1-USER.zip -Algorithm SHA256 | Format-List
+          Get-FileHash dist/GConnect-v2.3.1-PUBLISHER.zip -Algorithm SHA256 | Format-List
 
       - name: Upload User ZIP
         uses: actions/upload-artifact@v4
         with:
-          name: GConnect-v2.3.0-USER
-          path: dist/GConnect-v2.3.0-USER.zip
+          name: GConnect-v2.3.1-USER
+          path: dist/GConnect-v2.3.1-USER.zip
           if-no-files-found: error
           retention-days: 90
 
       - name: Upload Publisher ZIP
         uses: actions/upload-artifact@v4
         with:
-          name: GConnect-v2.3.0-PUBLISHER
-          path: dist/GConnect-v2.3.0-PUBLISHER.zip
+          name: GConnect-v2.3.1-PUBLISHER
+          path: dist/GConnect-v2.3.1-PUBLISHER.zip
           if-no-files-found: error
           retention-days: 90
