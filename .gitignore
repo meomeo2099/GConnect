@@ -1,0 +1,37 @@
+# Dependencies
+node_modules/
+
+# Runtime/temp
+uploads/*
+!uploads/.gitkeep
+*.tmp
+*.log
+
+# Local APK library / downloaded packages
+apks/*
+!apks/.gitkeep
+*.apk
+*.xapk
+*.apks
+*.zip
+
+# Packaged/runtime binaries
+GConnect.exe
+adb.exe
+AdbWinApi.dll
+AdbWinUsbApi.dll
+*.exe
+*.dll
+
+# Local secrets/config
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# OS/editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
