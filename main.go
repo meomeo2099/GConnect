@@ -98,9 +98,22 @@ func main() {
 	installConsoleCloseHandler(cleanupExternalProcesses)
 	defer cleanupExternalProcesses()
 
+	fmt.Println("[*] Dang khoi dong ADB server...")
+	adbCtx, adbCancel := context.WithTimeout(context.Background(), 10*time.Second)
+	adbStartOut, adbStartErr := runADBNoDevice(adbCtx, "start-server")
+	adbCancel()
+	if adbStartErr != nil {
+		fmt.Printf("[-] Khong khoi dong duoc ADB: %v\n", adbStartErr)
+	} else {
+		if strings.TrimSpace(adbStartOut) != "" {
+			fmt.Printf("[ADB] %s\n", strings.TrimSpace(adbStartOut))
+		}
+		fmt.Println("[+] ADB server da san sang.")
+	}
+
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/health", func(w http.ResponseWriter, r *http.Request) {
-		jsonOK(w, map[string]any{"version": "2.2.2", "addr": listenAddr, "scrcpy": scrcpyAvailable()})
+		jsonOK(w, map[string]any{"version": "2.2.3", "addr": listenAddr, "scrcpy": scrcpyAvailable()})
 	})
 	mux.HandleFunc("/api/check", handleCheck)
 	mux.HandleFunc("/api/devices", handleDevices)
@@ -144,7 +157,9 @@ func main() {
 	mux.Handle("/", http.FileServer(http.Dir(publicDir)))
 
 	srv := &http.Server{Addr: listenAddr, Handler: securityHeaders(mux), ReadHeaderTimeout: 10 * time.Second}
-	go func() { time.Sleep(500 * time.Millisecond); _ = openBrowser(baseURL) }()
+	if os.Getenv("GCONNECT_NO_BROWSER") != "1" {
+		go func() { time.Sleep(500 * time.Millisecond); _ = openBrowser(baseURL) }()
+	}
 	fmt.Printf("[+] GConnect - ADB Manager dang chay tai %s\n", baseURL)
 	fmt.Println("[+] Dong cua so nay hoac bam \"Thoat GConnect\" tren web de thoat.")
 	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
@@ -1329,7 +1344,7 @@ func downloadURL(parent context.Context, raw string) (string, string, error) {
 	ctx, c := context.WithTimeout(parent, 15*time.Minute)
 	defer c()
 	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, raw, nil)
-	req.Header.Set("User-Agent", "GConnect/2.2.2")
+	req.Header.Set("User-Agent", "GConnect/2.2.3")
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return "", "", err
