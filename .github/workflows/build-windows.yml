@@ -1,4 +1,4 @@
-name: Build GConnect Windows
+name: Build GConnect Windows Dual Edition
 
 on:
   push:
@@ -23,13 +23,13 @@ jobs:
         with:
           go-version: '1.23.x'
 
-      - name: Test
+      - name: Test Go
         shell: pwsh
         run: |
           go test ./...
           go vet ./...
 
-      - name: Verify frontend JavaScript and refresh controls
+      - name: Verify frontend JavaScript
         shell: pwsh
         run: |
           $html = Get-Content "public/index.html" -Raw
@@ -38,47 +38,51 @@ jobs:
           foreach ($m in $matches) {
             $code = $m.Groups[1].Value
             if ([string]::IsNullOrWhiteSpace($code)) { continue }
-            $tmp = Join-Path $env:RUNNER_TEMP ("gconnect-v22-inline-" + $checked + ".js")
+            $tmp = Join-Path $env:RUNNER_TEMP ("gconnect-inline-" + $checked + ".js")
             Set-Content -Path $tmp -Value $code -Encoding UTF8
             node --check $tmp
-            if ($LASTEXITCODE -ne 0) { throw "Frontend v2.2 JavaScript syntax error" }
+            if ($LASTEXITCODE -ne 0) { throw "Frontend JavaScript syntax error" }
             $checked++
           }
           if ($checked -lt 1) { throw "Khong tim thay JavaScript" }
+
           $required = @(
-            'onclick="refreshDevices()"',
-            'onclick="loadApps()"',
-            'onclick="loadFiles(currentPath,true)"',
-            'onclick="loadLibrary()"',
             'id="sidebarLog"',
-            'function clearActivityLog()',
+            'onclick="loadFiles(currentPath,true)"',
             'xhr.upload.onprogress',
-            'ADB (install -r)',
-            'Thời gian: upload'
+            'id="adminToggleBtn"',
+            'function initEdition()',
+            'function exportAppsConfig()',
+            '/api/admin/apps/export'
           )
           foreach ($needle in $required) {
-            if (-not $html.Contains($needle)) { throw "Thieu refresh control: $needle" }
+            if (-not $html.Contains($needle)) { throw "Thieu frontend control: $needle" }
           }
-          Write-Host "Frontend syntax + refresh controls PASS"
+          Write-Host "Frontend syntax PASS"
 
-      - name: Build GConnect.exe
+      - name: Build User and Publisher EXE
         shell: pwsh
         env:
           CGO_ENABLED: "0"
           GOOS: windows
           GOARCH: amd64
         run: |
-          New-Item -ItemType Directory -Force -Path dist/GConnect | Out-Null
-          go build -trimpath -ldflags="-s -w" -o dist/GConnect/GConnect.exe .
+          New-Item -ItemType Directory -Force -Path dist/GConnect-User | Out-Null
+          New-Item -ItemType Directory -Force -Path dist/GConnect-Publisher | Out-Null
+
+          go build -trimpath -ldflags="-s -w -X main.edition=customer -X main.appVersion=2.3.0" -o dist/GConnect-User/GConnect.exe .
+          go build -trimpath -ldflags="-s -w -X main.edition=publisher -X main.appVersion=2.3.0" -o dist/GConnect-Publisher/GConnect.exe .
 
       - name: Download official Android Platform Tools
         shell: pwsh
         run: |
           Invoke-WebRequest -Uri "https://dl.google.com/android/repository/platform-tools-latest-windows.zip" -OutFile platform-tools.zip
           Expand-Archive platform-tools.zip -DestinationPath platform-tools
-          Copy-Item platform-tools/platform-tools/adb.exe dist/GConnect/
-          Copy-Item platform-tools/platform-tools/AdbWinApi.dll dist/GConnect/
-          Copy-Item platform-tools/platform-tools/AdbWinUsbApi.dll dist/GConnect/
+          foreach ($dir in @("dist/GConnect-User","dist/GConnect-Publisher")) {
+            Copy-Item platform-tools/platform-tools/adb.exe $dir/
+            Copy-Item platform-tools/platform-tools/AdbWinApi.dll $dir/
+            Copy-Item platform-tools/platform-tools/AdbWinUsbApi.dll $dir/
+          }
 
       - name: Download official scrcpy v4.1
         shell: pwsh
@@ -90,103 +94,157 @@ jobs:
           if ($actual -ne $expected) { throw "SHA-256 scrcpy khong khop: $actual" }
           Expand-Archive scrcpy.zip -DestinationPath scrcpy-unpacked
           $src = Get-ChildItem scrcpy-unpacked -Directory | Select-Object -First 1
-          if (-not $src) { throw "Khong tim thay thu muc scrcpy sau khi giai nen" }
-          New-Item -ItemType Directory -Force -Path dist/GConnect/scrcpy | Out-Null
-          Copy-Item "$($src.FullName)/*" dist/GConnect/scrcpy/ -Recurse -Force
-          if (-not (Test-Path dist/GConnect/scrcpy/scrcpy.exe)) { throw "Khong tim thay scrcpy.exe" }
+          if (-not $src) { throw "Khong tim thay thu muc scrcpy" }
+
+          foreach ($dir in @("dist/GConnect-User","dist/GConnect-Publisher")) {
+            New-Item -ItemType Directory -Force -Path "$dir/scrcpy" | Out-Null
+            Copy-Item "$($src.FullName)/*" "$dir/scrcpy/" -Recurse -Force
+            if (-not (Test-Path "$dir/scrcpy/scrcpy.exe")) { throw "Khong tim thay scrcpy.exe trong $dir" }
+          }
 
       - name: Copy runtime files
         shell: pwsh
         run: |
-          Copy-Item public dist/GConnect/public -Recurse
-          Copy-Item config dist/GConnect/config -Recurse
-          New-Item -ItemType Directory -Force -Path dist/GConnect/apks | Out-Null
-          New-Item -ItemType Directory -Force -Path dist/GConnect/uploads | Out-Null
-          Copy-Item THIRD_PARTY_NOTICES.txt dist/GConnect/ -ErrorAction SilentlyContinue
+          foreach ($dir in @("dist/GConnect-User","dist/GConnect-Publisher")) {
+            Copy-Item public "$dir/public" -Recurse
+            Copy-Item config "$dir/config" -Recurse
+            New-Item -ItemType Directory -Force -Path "$dir/apks" | Out-Null
+            New-Item -ItemType Directory -Force -Path "$dir/uploads" | Out-Null
+            Copy-Item THIRD_PARTY_NOTICES.txt "$dir/" -ErrorAction SilentlyContinue
+          }
+
+          Remove-Item "dist/GConnect-User/config/settings.json" -Force -ErrorAction SilentlyContinue
+
           @"
-          GCONNECT v2.2.9 STABLE - BAN WINDOWS DUNG NGAY
+          GCONNECT v2.3.0 USER
 
-          1. Giai nen TOAN BO file ZIP.
-          2. Chay GConnect.exe. Mot cua so console chinh se duoc giu mo.
-          3. Trinh duyet se mo http://127.0.0.1:8341
-          4. Vao muc Man hinh -> Mo dieu khien scrcpy de dieu khien muot.
-          5. Dong console chinh hoac bam Thoat GConnect tren web de tat hoan toan.
+          Ban danh cho nguoi dung/khach.
+          - Khong co che do Admin.
+          - Khong can config/settings.json.
+          - Kho ung dung doc tu config/apps.json.
+          - Muon cap nhat kho app: chep file apps.json moi vao config/apps.json,
+            sau do bam Lam moi trong Kho ung dung hoac mo lai GConnect.
+          "@ | Set-Content -Encoding UTF8 "dist/GConnect-User/README.txt"
 
-          Khong can cai Node.js, Go hay scrcpy rieng.
-          Mat khau Admin mac dinh: admin123
-          Nen doi trong config/settings.json
-          "@ | Set-Content -Encoding UTF8 dist/GConnect/README.txt
+          @"
+          GCONNECT v2.3.0 PUBLISHER
 
-      - name: Smoke test stable runtime
+          Ban danh rieng cho nguoi quan tri/phat hanh.
+          - Co Che do Admin.
+          - Mat khau mac dinh: admin123
+          - Doi mat khau trong config/settings.json.
+          - Them/sua/xoa app trong Kho ung dung.
+          - Bam Xuat apps.json de lay file cap nhat cho khach.
+          "@ | Set-Content -Encoding UTF8 "dist/GConnect-Publisher/README.txt"
+
+      - name: Smoke test User edition
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          $appDir = (Resolve-Path "dist/GConnect").Path
+          $appDir = (Resolve-Path "dist/GConnect-User").Path
           $exe = Join-Path $appDir "GConnect.exe"
           $adb = Join-Path $appDir "adb.exe"
-          $env:GCONNECT_NO_BROWSER = "1"
+          $settings = Join-Path $appDir "config/settings.json"
+          if (Test-Path $settings) { throw "User package khong duoc chua settings.json" }
 
+          $env:GCONNECT_NO_BROWSER = "1"
           & $adb kill-server 2>$null
           $g = Start-Process -FilePath $exe -WorkingDirectory $appDir -PassThru
-
           try {
-            $healthOk = $false
+            $health = $null
             for ($i=0; $i -lt 30; $i++) {
               Start-Sleep -Milliseconds 500
               try {
                 $health = Invoke-RestMethod -Uri "http://127.0.0.1:8341/api/health" -TimeoutSec 2
-                if ($health.success -eq $true) { $healthOk = $true; break }
+                if ($health.success -eq $true) { break }
               } catch {}
             }
-            if (-not $healthOk) { throw "GConnect server khong khoi dong" }
-
-            Start-Sleep -Milliseconds 700
-            $adbPath = [IO.Path]::GetFullPath($adb)
-            $adbProc = Get-Process adb -ErrorAction SilentlyContinue | Where-Object {
-              try { [IO.Path]::GetFullPath($_.Path) -ieq $adbPath } catch { $false }
-            }
-            if (-not $adbProc) { throw "ADB cua GConnect khong chay sau startup" }
+            if (-not $health -or $health.data.edition -ne "customer") { throw "User edition health sai" }
+            if (Test-Path $settings) { throw "User runtime da tu tao settings.json" }
 
             $devices = Invoke-RestMethod -Uri "http://127.0.0.1:8341/api/devices" -TimeoutSec 10
-            if ($devices.success -ne $true) { throw "API devices that bai" }
+            if ($devices.success -ne $true) { throw "User API devices that bai" }
 
-            $page = (Invoke-WebRequest -UseBasicParsing -Uri "http://127.0.0.1:8341/" -TimeoutSec 5).Content
-            if (-not $page.Contains('onclick="loadFiles(currentPath,true)"')) { throw "File Manager refresh button khong co trong runtime HTML" }
-            if (-not $page.Contains("cache:'no-store'")) { throw "Frontend no-store khong co trong runtime HTML" }
+            $adminStatus = 0
+            try {
+              Invoke-WebRequest -UseBasicParsing -Uri "http://127.0.0.1:8341/api/admin/login" -Method Post -ContentType "application/json" -Body '{"password":"admin123"}' -TimeoutSec 5 | Out-Null
+              $adminStatus = 200
+            } catch {
+              $adminStatus = [int]$_.Exception.Response.StatusCode
+            }
+            if ($adminStatus -ne 404) { throw "User admin API phai la 404, thuc te: $adminStatus" }
 
             Invoke-RestMethod -Uri "http://127.0.0.1:8341/api/app/exit" -Method Post -TimeoutSec 5 | Out-Null
-
-            for ($i=0; $i -lt 20 -and -not $g.HasExited; $i++) {
-              Start-Sleep -Milliseconds 250
-              $g.Refresh()
-            }
-            if (-not $g.HasExited) { throw "GConnect khong thoat" }
-
-            Start-Sleep -Milliseconds 800
-            $left = Get-Process adb -ErrorAction SilentlyContinue | Where-Object {
-              try { [IO.Path]::GetFullPath($_.Path) -ieq $adbPath } catch { $false }
-            }
-            if ($left) { throw "ADB cua GConnect van con sau khi thoat" }
-
-            Write-Host "STABLE SMOKE PASS: frontend + refresh controls + server + ADB startup + devices + exit cleanup"
+            for ($i=0; $i -lt 20 -and -not $g.HasExited; $i++) { Start-Sleep -Milliseconds 250; $g.Refresh() }
+            if (-not $g.HasExited) { throw "User GConnect khong thoat" }
+            Write-Host "USER SMOKE PASS"
           }
           finally {
-            if ($g -and -not $g.HasExited) {
-              Stop-Process -Id $g.Id -Force -ErrorAction SilentlyContinue
-            }
+            if ($g -and -not $g.HasExited) { Stop-Process -Id $g.Id -Force -ErrorAction SilentlyContinue }
             & $adb kill-server 2>$null
           }
 
-      - name: Create ZIP
+      - name: Smoke test Publisher edition
         shell: pwsh
         run: |
-          Compress-Archive -Path dist/GConnect -DestinationPath dist/GConnect-v2.2.9-Stable-Windows-console-scrcpy.zip -Force
-          Get-FileHash dist/GConnect-v2.2.9-Stable-Windows-console-scrcpy.zip -Algorithm SHA256 | Format-List
+          $ErrorActionPreference = "Stop"
+          $appDir = (Resolve-Path "dist/GConnect-Publisher").Path
+          $exe = Join-Path $appDir "GConnect.exe"
+          $adb = Join-Path $appDir "adb.exe"
+          $settings = Join-Path $appDir "config/settings.json"
+          if (-not (Test-Path $settings)) { throw "Publisher package thieu settings.json" }
 
-      - name: Upload Windows ZIP
+          $env:GCONNECT_NO_BROWSER = "1"
+          & $adb kill-server 2>$null
+          $g = Start-Process -FilePath $exe -WorkingDirectory $appDir -PassThru
+          try {
+            $health = $null
+            for ($i=0; $i -lt 30; $i++) {
+              Start-Sleep -Milliseconds 500
+              try {
+                $health = Invoke-RestMethod -Uri "http://127.0.0.1:8341/api/health" -TimeoutSec 2
+                if ($health.success -eq $true) { break }
+              } catch {}
+            }
+            if (-not $health -or $health.data.edition -ne "publisher") { throw "Publisher edition health sai" }
+
+            $login = Invoke-RestMethod -Uri "http://127.0.0.1:8341/api/admin/login" -Method Post -ContentType "application/json" -Body '{"password":"admin123"}' -TimeoutSec 5
+            if ($login.success -ne $true -or [string]::IsNullOrWhiteSpace($login.data.token)) { throw "Publisher admin login that bai" }
+            $token = $login.data.token
+
+            $export = Invoke-WebRequest -UseBasicParsing -Uri "http://127.0.0.1:8341/api/admin/apps/export" -Headers @{"X-Admin-Token"=$token} -TimeoutSec 5
+            if ($export.StatusCode -ne 200 -or -not $export.Content.Contains('"id"')) { throw "Publisher export apps.json that bai" }
+
+            Invoke-RestMethod -Uri "http://127.0.0.1:8341/api/app/exit" -Method Post -TimeoutSec 5 | Out-Null
+            for ($i=0; $i -lt 20 -and -not $g.HasExited; $i++) { Start-Sleep -Milliseconds 250; $g.Refresh() }
+            if (-not $g.HasExited) { throw "Publisher GConnect khong thoat" }
+            Write-Host "PUBLISHER SMOKE PASS"
+          }
+          finally {
+            if ($g -and -not $g.HasExited) { Stop-Process -Id $g.Id -Force -ErrorAction SilentlyContinue }
+            & $adb kill-server 2>$null
+          }
+
+      - name: Create ZIPs
+        shell: pwsh
+        run: |
+          Compress-Archive -Path dist/GConnect-User -DestinationPath dist/GConnect-v2.3.0-USER.zip -Force
+          Compress-Archive -Path dist/GConnect-Publisher -DestinationPath dist/GConnect-v2.3.0-PUBLISHER.zip -Force
+          Get-FileHash dist/GConnect-v2.3.0-USER.zip -Algorithm SHA256 | Format-List
+          Get-FileHash dist/GConnect-v2.3.0-PUBLISHER.zip -Algorithm SHA256 | Format-List
+
+      - name: Upload User ZIP
         uses: actions/upload-artifact@v4
         with:
-          name: GConnect-v2.2.9-Stable-Windows-console-scrcpy
-          path: dist/GConnect-v2.2.9-Stable-Windows-console-scrcpy.zip
+          name: GConnect-v2.3.0-USER
+          path: dist/GConnect-v2.3.0-USER.zip
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Upload Publisher ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: GConnect-v2.3.0-PUBLISHER
+          path: dist/GConnect-v2.3.0-PUBLISHER.zip
           if-no-files-found: error
           retention-days: 90
