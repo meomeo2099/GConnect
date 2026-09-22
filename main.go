@@ -113,7 +113,7 @@ func main() {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/health", func(w http.ResponseWriter, r *http.Request) {
-		jsonOK(w, map[string]any{"version": "2.2.5", "addr": listenAddr, "scrcpy": scrcpyAvailable()})
+		jsonOK(w, map[string]any{"version": "2.2.6", "addr": listenAddr, "scrcpy": scrcpyAvailable()})
 	})
 	mux.HandleFunc("/api/check", handleCheck)
 	mux.HandleFunc("/api/devices", handleDevices)
@@ -192,6 +192,11 @@ func securityHeaders(next http.Handler) http.Handler {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("X-Frame-Options", "DENY")
 		w.Header().Set("Referrer-Policy", "no-referrer")
+		if strings.HasPrefix(r.URL.Path, "/api/") || r.URL.Path == "/" || strings.HasSuffix(strings.ToLower(r.URL.Path), ".html") {
+			w.Header().Set("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")
+			w.Header().Set("Pragma", "no-cache")
+			w.Header().Set("Expires", "0")
+		}
 		if r.Method == http.MethodOptions {
 			w.WriteHeader(http.StatusNoContent)
 			return
