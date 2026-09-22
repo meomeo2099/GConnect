@@ -5,6 +5,7 @@ GConnect.exe
 *.zip
 
 # Runtime
+scrcpy/
 temp/
 uploads/*
 !uploads/.gitkeep
