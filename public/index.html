@@ -63,7 +63,7 @@
 
     <div class="mt-auto p-4 text-xs text-slate-400 border-t border-white/10">
       <button onclick="quitGConnect()" class="w-full mb-3 px-4 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-black text-sm">⏻ Thoát GConnect</button>
-      <div class="font-semibold text-slate-200">GConnect v2.3.0 • <span id="editionLabel">User</span> • scrcpy</div>
+      <div class="font-semibold text-slate-200">GConnect v2.3.1 • <span id="editionLabel">User</span> • scrcpy</div>
       <div class="mt-1">Made with ❤️ by THT</div>
     </div>
   </aside>
@@ -523,10 +523,204 @@ const tools=[['🔄','Reboot','Khởi động lại thiết bị','reboot'],['�
 function renderTools(){document.getElementById('toolGrid').innerHTML=tools.map(t=>`<button onclick="toolAction('${t[3]}')" class="card p-5 text-left hover:-translate-y-1 transition"><div class="text-3xl mb-3">${t[0]}</div><div class="font-black">${t[1]}</div><div class="text-xs text-slate-500 mt-1">${t[2]}</div></button>`).join('')}
 async function toolAction(a){try{if(a==='screenshot'){downloadScreenshot();return}if(['Home','Back','Recent','Vol+','Vol-'].includes(a)){await keyAction(a);return}const r=await api('/api/tools/'+a,{method:'POST'});demoMsg(r.message||'Hoàn tất')}catch(e){demoMsg(e.message)}}
 
-async function loadLibrary(){try{const r=await api('/api/library/remote?_='+Date.now());renderLibrary(r.data||[])}catch(e){document.getElementById('libraryGrid').innerHTML=`<div class="text-red-600">${escapeHtml(e.message)}</div>`}}
-function renderLibrary(items){window._libraryItems=items||[];document.getElementById('libraryGrid').innerHTML=items.length?items.map(x=>`<div class="border rounded-xl p-4 bg-white hover:shadow-md transition"><div class="font-black">${escapeHtml(x.name)}</div><div class="text-xs text-slate-500 mt-1">${escapeHtml(x.category||'Chưa phân loại')}</div>${x.note?`<div class="text-xs text-slate-500 mt-2">${escapeHtml(x.note)}</div>`:''}<div class="mt-4 grid grid-cols-2 gap-2"><button onclick="downloadLibrary('${jsq(x.id)}')" class="border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-700 py-2.5 rounded-lg font-bold text-sm">⬇ Tải về</button><button onclick="installLibrary('${jsq(x.id)}')" class="bg-blue-600 hover:bg-blue-700 text-white py-2.5 rounded-lg font-bold text-sm">🚀 Cài đặt</button></div></div>`).join(''):'<div class="text-slate-500">Kho ứng dụng chưa có app. Bật Admin để thêm.</div>'}
-function downloadLibrary(id){window.location='/api/library/download?id='+encodeURIComponent(id)}
-async function installLibrary(id){const item=(window._libraryItems||[]).find(x=>x.id===id);const name=item?.name||id;const started=performance.now();demoMsg('Đang tải và cài đặt...');addLog('Kho ứng dụng: '+name,'text-slate-300');addLog('1/2 Đang tải gói và chuyển sang ADB...','text-amber-300');try{const r=await post('/api/library/install',{id});const elapsed=performance.now()-started;demoMsg(r.message||'Cài thành công');addLog('2/2 ✓ Cài từ Kho ứng dụng thành công: '+name,'text-green-400');if(r.message)addLog('ADB: '+r.message,'text-green-400');addLog('Tổng thời gian: '+fmtDuration(elapsed),'text-slate-300');await loadApps()}catch(e){const elapsed=performance.now()-started;demoMsg('Lỗi: '+e.message);addLog('2/2 ✗ Cài từ Kho ứng dụng thất bại: '+name,'text-red-400');addLog('Lỗi: '+e.message,'text-red-400');addLog('Thời gian trước khi lỗi: '+fmtDuration(elapsed),'text-slate-400')}}
+async function loadLibrary(){
+  try{
+    const r=await api('/api/library/remote?_='+Date.now());
+    const items=r.data||[];
+    renderLibrary(items);
+    await refreshLibraryCacheStatuses(items);
+  }catch(e){
+    document.getElementById('libraryGrid').innerHTML=`<div class="text-red-600">${escapeHtml(e.message)}</div>`;
+  }
+}
+function libraryDomId(id){return 'lib_'+String(id).replace(/[^A-Za-z0-9_-]/g,'_')}
+window._libraryCache={};
+window._libraryPollers={};
+window._libraryLoggedReady={};
+
+function renderLibrary(items){
+  window._libraryItems=items||[];
+  document.getElementById('libraryGrid').innerHTML=items.length?items.map(x=>{
+    const d=libraryDomId(x.id);
+    return `<div class="border rounded-xl p-4 bg-white hover:shadow-md transition">
+      <div class="font-black">${escapeHtml(x.name)}</div>
+      <div class="text-xs text-slate-500 mt-1">${escapeHtml(x.category||'Chưa phân loại')}</div>
+      ${x.note?`<div class="text-xs text-slate-500 mt-2">${escapeHtml(x.note)}</div>`:''}
+      <div id="${d}_progressWrap" class="hidden mt-4">
+        <div class="flex justify-between text-[11px] text-slate-500 mb-1">
+          <span id="${d}_status">Đang tải...</span>
+          <span id="${d}_percent">0%</span>
+        </div>
+        <div class="h-2 bg-slate-100 rounded-full overflow-hidden">
+          <div id="${d}_bar" class="h-full bg-blue-600 rounded-full transition-all duration-300" style="width:0%"></div>
+        </div>
+      </div>
+      <button id="${d}_btn" onclick="libraryPrimaryAction('${jsq(x.id)}')" class="mt-4 w-full bg-blue-600 hover:bg-blue-700 text-white py-2.5 rounded-lg font-bold text-sm">⬇ Tải về</button>
+    </div>`;
+  }).join(''):'<div class="text-slate-500">Kho ứng dụng chưa có app.</div>';
+}
+
+async function refreshLibraryCacheStatuses(items=window._libraryItems||[]){
+  await Promise.all(items.map(async x=>{
+    try{
+      const r=await api('/api/library/cache/status?id='+encodeURIComponent(x.id)+'&_='+Date.now());
+      window._libraryCache[x.id]=r.data||{state:'idle'};
+      updateLibraryCard(x.id,window._libraryCache[x.id]);
+      if(r.data?.state==='downloading')scheduleLibraryPoll(x.id);
+    }catch(e){}
+  }));
+}
+
+function updateLibraryCard(id,s){
+  const d=libraryDomId(id),btn=document.getElementById(d+'_btn'),wrap=document.getElementById(d+'_progressWrap'),bar=document.getElementById(d+'_bar'),status=document.getElementById(d+'_status'),pctEl=document.getElementById(d+'_percent');
+  if(!btn)return;
+  s=s||{state:'idle'};
+  const pct=Math.max(0,Math.min(100,Number(s.percent||0)));
+
+  if(s.state==='downloading'){
+    wrap?.classList.remove('hidden');
+    if(bar){bar.style.width=(pct>0?pct:8)+'%';bar.className='h-full bg-blue-600 rounded-full transition-all duration-300'}
+    if(status)status.textContent=s.total>0?('Đang tải '+fmtSize(s.bytes||0)+' / '+fmtSize(s.total)):('Đang tải '+fmtSize(s.bytes||0));
+    if(pctEl)pctEl.textContent=s.total>0?pct+'%':'...';
+    btn.disabled=true;
+    btn.className='mt-4 w-full bg-blue-400 text-white py-2.5 rounded-lg font-bold text-sm cursor-wait';
+    btn.textContent=s.total>0?('⬇ Đang tải '+pct+'%'):'⬇ Đang tải...';
+    return;
+  }
+
+  if(s.state==='ready'){
+    wrap?.classList.remove('hidden');
+    if(bar){bar.style.width='100%';bar.className='h-full bg-green-600 rounded-full transition-all duration-300'}
+    if(status)status.textContent='Đã tải xong'+(s.fileName?' • '+s.fileName:'');
+    if(pctEl)pctEl.textContent='100%';
+    btn.disabled=false;
+    btn.className='mt-4 w-full bg-green-600 hover:bg-green-700 text-white py-2.5 rounded-lg font-bold text-sm';
+    btn.textContent='🚀 Cài đặt';
+    return;
+  }
+
+  if(s.state==='installing'){
+    wrap?.classList.remove('hidden');
+    if(bar){bar.style.width='100%';bar.className='h-full bg-amber-500 rounded-full transition-all duration-300'}
+    if(status)status.textContent='Đang cài APK qua ADB...';
+    if(pctEl)pctEl.textContent='';
+    btn.disabled=true;
+    btn.className='mt-4 w-full bg-amber-500 text-white py-2.5 rounded-lg font-bold text-sm cursor-wait';
+    btn.textContent='⏳ Đang cài đặt...';
+    return;
+  }
+
+  if(s.state==='error'){
+    wrap?.classList.remove('hidden');
+    if(bar){bar.style.width='100%';bar.className='h-full bg-red-500 rounded-full transition-all duration-300'}
+    if(status)status.textContent='Tải lỗi: '+(s.error||'Không xác định');
+    if(pctEl)pctEl.textContent='';
+    btn.disabled=false;
+    btn.className='mt-4 w-full bg-red-600 hover:bg-red-700 text-white py-2.5 rounded-lg font-bold text-sm';
+    btn.textContent='↻ Tải lại';
+    return;
+  }
+
+  if(s.state==='installed'){
+    wrap?.classList.remove('hidden');
+    if(bar){bar.style.width='100%';bar.className='h-full bg-green-600 rounded-full transition-all duration-300'}
+    if(status)status.textContent='✓ Đã cài đặt • file tải đã xóa';
+    if(pctEl)pctEl.textContent='';
+    btn.disabled=false;
+    btn.className='mt-4 w-full border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-700 py-2.5 rounded-lg font-bold text-sm';
+    btn.textContent='⬇ Tải lại';
+    return;
+  }
+
+  wrap?.classList.add('hidden');
+  btn.disabled=false;
+  btn.className='mt-4 w-full bg-blue-600 hover:bg-blue-700 text-white py-2.5 rounded-lg font-bold text-sm';
+  btn.textContent='⬇ Tải về';
+}
+
+async function libraryPrimaryAction(id){
+  const s=window._libraryCache[id]||{state:'idle'};
+  if(s.state==='ready')return installCachedLibrary(id);
+  if(s.state==='downloading'||s.state==='installing')return;
+  return startLibraryDownload(id);
+}
+function downloadLibrary(id){return startLibraryDownload(id)}
+async function installLibrary(id){return installCachedLibrary(id)}
+
+async function startLibraryDownload(id){
+  const item=(window._libraryItems||[]).find(x=>x.id===id),name=item?.name||id;
+  window._libraryLoggedReady[id]=false;
+  addLog('Bắt đầu tải vào GConnect/apks/downloads: '+name,'text-amber-300');
+  try{
+    const r=await post('/api/library/cache/start',{id});
+    window._libraryCache[id]=r.data||{state:'downloading'};
+    updateLibraryCard(id,window._libraryCache[id]);
+    scheduleLibraryPoll(id);
+  }catch(e){
+    addLog('✗ Tải ứng dụng thất bại: '+name+'\n'+e.message,'text-red-400');
+    demoMsg('Lỗi tải: '+e.message);
+  }
+}
+
+function scheduleLibraryPoll(id){
+  clearTimeout(window._libraryPollers[id]);
+  window._libraryPollers[id]=setTimeout(()=>pollLibraryStatus(id),500);
+}
+
+async function pollLibraryStatus(id){
+  try{
+    const r=await api('/api/library/cache/status?id='+encodeURIComponent(id)+'&_='+Date.now());
+    const s=r.data||{state:'idle'};
+    window._libraryCache[id]=s;
+    updateLibraryCard(id,s);
+    if(s.state==='downloading'){
+      scheduleLibraryPoll(id);
+    }else if(s.state==='ready'&&!window._libraryLoggedReady[id]){
+      window._libraryLoggedReady[id]=true;
+      const item=(window._libraryItems||[]).find(x=>x.id===id);
+      addLog('✓ Tải xong: '+(item?.name||id)+(s.fileName?'\nLưu: apks/downloads/'+s.fileName:''),'text-green-400');
+      demoMsg('Tải xong. Có thể cài đặt.');
+    }else if(s.state==='error'){
+      const item=(window._libraryItems||[]).find(x=>x.id===id);
+      addLog('✗ Tải lỗi: '+(item?.name||id)+'\n'+(s.error||''),'text-red-400');
+      demoMsg('Tải lỗi: '+(s.error||'Không xác định'));
+    }
+  }catch(e){
+    scheduleLibraryPoll(id);
+  }
+}
+
+async function installCachedLibrary(id){
+  const item=(window._libraryItems||[]).find(x=>x.id===id),name=item?.name||id;
+  const started=performance.now();
+  const s={...(window._libraryCache[id]||{}),state:'installing'};
+  window._libraryCache[id]=s;
+  updateLibraryCard(id,s);
+  addLog('Đang cài file đã tải: '+name,'text-amber-300');
+  try{
+    const r=await post('/api/library/cache/install',{id});
+    const elapsed=performance.now()-started;
+    addLog('✓ Cài thành công: '+name,'text-green-400');
+    if(r.message)addLog('ADB: '+r.message,'text-green-400');
+    addLog('✓ Đã xóa file tải khỏi GConnect/apks/downloads','text-green-400');
+    addLog('Thời gian cài: '+fmtDuration(elapsed),'text-slate-300');
+    demoMsg('Cài thành công, file APK đã được xóa');
+    window._libraryCache[id]={state:'installed'};
+    updateLibraryCard(id,window._libraryCache[id]);
+    try{await loadApps()}catch(e){}
+  }catch(e){
+    const elapsed=performance.now()-started;
+    addLog('✗ Cài thất bại: '+name+'\n'+e.message,'text-red-400');
+    addLog('File tải được giữ lại để cài lại.','text-amber-300');
+    addLog('Thời gian trước khi lỗi: '+fmtDuration(elapsed),'text-slate-400');
+    demoMsg('Cài lỗi: '+e.message);
+    try{
+      const r=await api('/api/library/cache/status?id='+encodeURIComponent(id)+'&_='+Date.now());
+      window._libraryCache[id]=r.data||{state:'ready'};
+    }catch(x){window._libraryCache[id]={state:'ready'}}
+    updateLibraryCard(id,window._libraryCache[id]);
+  }
+}
 async function toggleAdminMode(){if(adminToken){adminToken='';document.getElementById('adminPanel').classList.add('hidden');document.getElementById('adminToggleBtn').textContent='🔐 Chế độ Admin';loadLibrary();return}const password=prompt('Nhập mật khẩu Admin:');if(!password)return;try{const r=await post('/api/admin/login',{password});adminToken=r.data.token;document.getElementById('adminPanel').classList.remove('hidden');document.getElementById('adminToggleBtn').textContent='🔓 Tắt Admin';await loadAdminApps();demoMsg('Đã bật Admin')}catch(e){demoMsg(e.message)}}
 async function loadAdminApps(){if(!adminToken)return;try{const r=await api('/api/admin/apps',{headers:{'X-Admin-Token':adminToken}});const items=r.data||[];document.getElementById('libraryGrid').innerHTML=items.length?items.map(x=>`<div class="border rounded-xl p-4 bg-amber-50"><div class="font-black">${escapeHtml(x.name)}</div><div class="text-xs mt-1">${escapeHtml(x.category||'')}</div><div class="text-[11px] mt-3 bg-white border rounded p-2 break-all"><b>Link:</b> ${escapeHtml(x.url||'(chưa có link)')}</div><div class="grid grid-cols-2 gap-2 mt-3"><button onclick="fillAdmin('${jsq(x.id)}')" class="border rounded-lg py-2">Sửa</button><button onclick="deleteAdmin('${jsq(x.id)}')" class="border border-red-200 text-red-700 rounded-lg py-2">Xóa</button></div></div>`).join(''):'<div class="text-slate-500">Chưa có ứng dụng.</div>';window._adminApps=items}catch(e){demoMsg(e.message)}}
 function fillAdmin(id){const x=(window._adminApps||[]).find(a=>a.id===id);if(!x)return;document.getElementById('adminAppName').value=x.name||'';document.getElementById('adminAppCategory').value=x.category||'';document.getElementById('adminAppSource').value=x.source||'';document.getElementById('adminAppUrl').value=x.url||'';document.getElementById('adminAppNote').value=x.note||'';document.getElementById('adminAppName').dataset.id=x.id}
