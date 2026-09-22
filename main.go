@@ -32,9 +32,12 @@ const (
 
 var (
 	exeDir        string
-	adbExecutable string
-	activeDevice  string
+	adbExecutable     string
+	scrcpyExecutable string
+	activeDevice      string
 	activeMu      sync.RWMutex
+	scrcpyMu      sync.Mutex
+	scrcpyCmd     *exec.Cmd
 	adminTokens   = map[string]time.Time{}
 	tokenMu       sync.Mutex
 	ipRE          = regexp.MustCompile(`^[0-9a-fA-F:.%-]+$`)
@@ -84,11 +87,16 @@ func main() {
 			adbExecutable = name
 		}
 	}
+	scrcpyName := "scrcpy"
+	if runtime.GOOS == "windows" {
+		scrcpyName = "scrcpy.exe"
+	}
+	scrcpyExecutable = filepath.Join(exeDir, "scrcpy", scrcpyName)
 	ensureDirs()
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/health", func(w http.ResponseWriter, r *http.Request) {
-		jsonOK(w, map[string]any{"version": "2.0.0", "addr": listenAddr})
+		jsonOK(w, map[string]any{"version": "2.1.0", "addr": listenAddr, "scrcpy": scrcpyAvailable()})
 	})
 	mux.HandleFunc("/api/check", handleCheck)
 	mux.HandleFunc("/api/devices", handleDevices)
@@ -113,6 +121,9 @@ func main() {
 	mux.HandleFunc("/api/screen/tap", handleScreenTap)
 	mux.HandleFunc("/api/screen/swipe", handleScreenSwipe)
 	mux.HandleFunc("/api/screen/text", handleScreenText)
+	mux.HandleFunc("/api/scrcpy/status", handleScrcpyStatus)
+	mux.HandleFunc("/api/scrcpy/start", handleScrcpyStart)
+	mux.HandleFunc("/api/scrcpy/stop", handleScrcpyStop)
 	mux.HandleFunc("/api/tools/reboot", handleReboot)
 	mux.HandleFunc("/api/tools/restart-adb", handleRestartADB)
 	mux.HandleFunc("/api/install-apk", handleInstallUpload)
@@ -129,7 +140,7 @@ func main() {
 
 	srv := &http.Server{Addr: listenAddr, Handler: securityHeaders(mux), ReadHeaderTimeout: 10 * time.Second}
 	go func() { time.Sleep(500 * time.Millisecond); _ = openBrowser(baseURL) }()
-	log.Printf("GConnect v2.0 dang chay tai %s", baseURL)
+	log.Printf("GConnect v2.1 dang chay tai %s", baseURL)
 	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		log.Fatal(err)
 	}
@@ -758,6 +769,175 @@ func handleScreenText(w http.ResponseWriter, r *http.Request) {
 	}
 	jsonMsg(w, out)
 }
+func scrcpyAvailable() bool {
+	_, err := os.Stat(scrcpyExecutable)
+	return err == nil
+}
+
+func getActiveSerial(ctx context.Context) (string, error) {
+	activeMu.RLock()
+	serial := strings.TrimSpace(activeDevice)
+	activeMu.RUnlock()
+	if serial != "" {
+		return serial, nil
+	}
+	out, err := runADBNoDevice(ctx, "devices")
+	if err != nil {
+		return "", err
+	}
+	devices := parseDevices(out)
+	var ready []string
+	for _, d := range devices {
+		if d["state"] == "device" {
+			ready = append(ready, d["serial"])
+		}
+	}
+	if len(ready) == 1 {
+		return ready[0], nil
+	}
+	if len(ready) == 0 {
+		return "", errors.New("chưa có thiết bị ADB đang kết nối")
+	}
+	return "", errors.New("có nhiều thiết bị ADB; hãy chọn thiết bị trong GConnect trước")
+}
+
+func handleScrcpyStatus(w http.ResponseWriter, r *http.Request) {
+	scrcpyMu.Lock()
+	running := scrcpyCmd != nil && scrcpyCmd.Process != nil && scrcpyCmd.ProcessState == nil
+	pid := 0
+	if running {
+		pid = scrcpyCmd.Process.Pid
+	}
+	scrcpyMu.Unlock()
+	jsonOK(w, map[string]any{
+		"available": scrcpyAvailable(),
+		"running":   running,
+		"pid":       pid,
+		"version":   "4.1",
+	})
+}
+
+func handleScrcpyStart(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		jsonErr(w, 405, errors.New("POST only"))
+		return
+	}
+	if !scrcpyAvailable() {
+		jsonErr(w, 500, errors.New("không tìm thấy scrcpy/scrcpy.exe; hãy dùng bản GConnect có kèm scrcpy"))
+		return
+	}
+	var q struct {
+		Fullscreen bool `json:"fullscreen"`
+		Audio      bool `json:"audio"`
+		MaxFPS     int  `json:"maxFps"`
+		MaxSize    int  `json:"maxSize"`
+	}
+	if err := decodeJSON(r, &q); err != nil && !errors.Is(err, io.EOF) {
+		jsonErr(w, 400, err)
+		return
+	}
+	if q.MaxFPS <= 0 {
+		q.MaxFPS = 30
+	}
+	if q.MaxFPS > 60 {
+		q.MaxFPS = 60
+	}
+	if q.MaxSize <= 0 {
+		q.MaxSize = 1920
+	}
+	if q.MaxSize > 3840 {
+		q.MaxSize = 3840
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+	serial, err := getActiveSerial(ctx)
+	cancel()
+	if err != nil {
+		jsonErr(w, 400, err)
+		return
+	}
+
+	scrcpyMu.Lock()
+	if scrcpyCmd != nil && scrcpyCmd.Process != nil && scrcpyCmd.ProcessState == nil {
+		scrcpyMu.Unlock()
+		jsonMsg(w, "scrcpy đang chạy")
+		return
+	}
+
+	args := []string{
+		"--serial=" + serial,
+		"--window-title=GConnect - Dieu khien man hinh",
+		"--max-fps=" + strconv.Itoa(q.MaxFPS),
+		"--max-size=" + strconv.Itoa(q.MaxSize),
+		"--keep-active",
+		"--no-terminal-title",
+	}
+	if !q.Audio {
+		args = append(args, "--no-audio")
+	}
+	if q.Fullscreen {
+		args = append(args, "--fullscreen")
+	}
+
+	cmd := exec.Command(scrcpyExecutable, args...)
+	cmd.Dir = filepath.Dir(scrcpyExecutable)
+	prepareHiddenCommand(cmd)
+	logPath := filepath.Join(exeDir, "temp", "scrcpy.log")
+	logFile, logErr := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0644)
+	if logErr == nil {
+		cmd.Stdout = logFile
+		cmd.Stderr = logFile
+	}
+	if err := cmd.Start(); err != nil {
+		if logFile != nil {
+			_ = logFile.Close()
+		}
+		scrcpyMu.Unlock()
+		jsonErr(w, 500, err)
+		return
+	}
+	scrcpyCmd = cmd
+	scrcpyMu.Unlock()
+
+	go func(c *exec.Cmd, lf *os.File) {
+		err := c.Wait()
+		if lf != nil {
+			_ = lf.Close()
+		}
+		scrcpyMu.Lock()
+		if scrcpyCmd == c {
+			scrcpyCmd = nil
+		}
+		scrcpyMu.Unlock()
+		if err != nil {
+			log.Printf("scrcpy da dung: %v", err)
+		}
+	}(cmd, logFile)
+
+	jsonMsg(w, fmt.Sprintf("Đã mở scrcpy cho %s (%d FPS, max %dpx)", serial, q.MaxFPS, q.MaxSize))
+}
+
+func handleScrcpyStop(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		jsonErr(w, 405, errors.New("POST only"))
+		return
+	}
+	scrcpyMu.Lock()
+	cmd := scrcpyCmd
+	if cmd == nil || cmd.Process == nil || cmd.ProcessState != nil {
+		scrcpyCmd = nil
+		scrcpyMu.Unlock()
+		jsonMsg(w, "scrcpy chưa chạy")
+		return
+	}
+	err := cmd.Process.Kill()
+	scrcpyMu.Unlock()
+	if err != nil {
+		jsonErr(w, 500, err)
+		return
+	}
+	jsonMsg(w, "Đã đóng scrcpy")
+}
+
 func handleReboot(w http.ResponseWriter, r *http.Request) {
 	ctx, c := ctx20(r)
 	defer c()
@@ -1092,7 +1272,7 @@ func downloadURL(parent context.Context, raw string) (string, string, error) {
 	ctx, c := context.WithTimeout(parent, 15*time.Minute)
 	defer c()
 	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, raw, nil)
-	req.Header.Set("User-Agent", "GConnect/2.0")
+	req.Header.Set("User-Agent", "GConnect/2.1")
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return "", "", err
