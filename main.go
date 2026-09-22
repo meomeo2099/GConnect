@@ -113,7 +113,7 @@ func main() {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/health", func(w http.ResponseWriter, r *http.Request) {
-		jsonOK(w, map[string]any{"version": "2.2.8", "addr": listenAddr, "scrcpy": scrcpyAvailable()})
+		jsonOK(w, map[string]any{"version": "2.2.9", "addr": listenAddr, "scrcpy": scrcpyAvailable()})
 	})
 	mux.HandleFunc("/api/check", handleCheck)
 	mux.HandleFunc("/api/devices", handleDevices)
