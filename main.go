@@ -32,7 +32,7 @@ const (
 
 var (
 	edition    = "customer"
-	appVersion = "2.3.0"
+	appVersion = "2.3.1"
 )
 
 var (
@@ -46,6 +46,8 @@ var (
 	adminTokens   = map[string]time.Time{}
 	tokenMu       sync.Mutex
 	cleanupOnce   sync.Once
+	libraryJobsMu sync.Mutex
+	libraryJobs   = map[string]libraryDownloadJob{}
 	ipRE          = regexp.MustCompile(`^[0-9a-fA-F:.%-]+$`)
 	pkgRE         = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
 )
@@ -74,6 +76,18 @@ type fileItem struct {
 	Path string `json:"path"`
 	Dir  bool   `json:"dir"`
 	Size int64  `json:"size"`
+}
+
+type libraryDownloadJob struct {
+	ID       string    `json:"id"`
+	State    string    `json:"state"`
+	FileName string    `json:"fileName,omitempty"`
+	Path     string    `json:"-"`
+	Bytes    int64     `json:"bytes"`
+	Total    int64     `json:"total"`
+	Percent  int       `json:"percent"`
+	Error    string    `json:"error,omitempty"`
+	Updated  time.Time `json:"-"`
 }
 
 func main() {
@@ -154,6 +168,9 @@ func main() {
 	mux.HandleFunc("/api/library/remote", handleRemoteLibrary)
 	mux.HandleFunc("/api/library/download", handleRemoteDownload)
 	mux.HandleFunc("/api/library/install", handleRemoteInstall)
+	mux.HandleFunc("/api/library/cache/start", handleLibraryCacheStart)
+	mux.HandleFunc("/api/library/cache/status", handleLibraryCacheStatus)
+	mux.HandleFunc("/api/library/cache/install", handleLibraryCacheInstall)
 	if edition == "publisher" {
 		mux.HandleFunc("/api/admin/login", handleAdminLogin)
 		mux.HandleFunc("/api/admin/apps", handleAdminApps)
@@ -183,7 +200,7 @@ func executableDir() (string, error) {
 	return filepath.Dir(p), nil
 }
 func ensureDirs() {
-	for _, d := range []string{"public", "config", "apks", "uploads", "temp"} {
+	for _, d := range []string{"public", "config", "apks", filepath.Join("apks", "downloads"), "uploads", "temp"} {
 		_ = os.MkdirAll(filepath.Join(exeDir, d), 0755)
 	}
 	if edition == "publisher" {
@@ -1170,6 +1187,298 @@ func handleRemoteLibrary(w http.ResponseWriter, r *http.Request) {
 	}
 	jsonOK(w, publicApps(a))
 }
+func libraryDownloadDir() string {
+	return filepath.Join(exeDir, "apks", "downloads")
+}
+
+func libraryCachePrefix(id string) string {
+	id = safeFileName(id)
+	if id == "" || id == "file" {
+		id = "app"
+	}
+	return id + "__"
+}
+
+func findCachedPackage(id string) (string, string, int64, bool) {
+	dir := libraryDownloadDir()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return "", "", 0, false
+	}
+	prefix := libraryCachePrefix(id)
+	for _, e := range entries {
+		if e.IsDir() || strings.HasSuffix(e.Name(), ".part") || !strings.HasPrefix(e.Name(), prefix) {
+			continue
+		}
+		p := filepath.Join(dir, e.Name())
+		st, err := e.Info()
+		if err != nil {
+			continue
+		}
+		name := strings.TrimPrefix(e.Name(), prefix)
+		return p, name, st.Size(), true
+	}
+	return "", "", 0, false
+}
+
+func clearCachedPackages(id string) {
+	dir := libraryDownloadDir()
+	entries, _ := os.ReadDir(dir)
+	prefix := libraryCachePrefix(id)
+	for _, e := range entries {
+		if !e.IsDir() && strings.HasPrefix(e.Name(), prefix) {
+			_ = os.Remove(filepath.Join(dir, e.Name()))
+		}
+	}
+}
+
+func libraryJobSnapshot(id string) libraryDownloadJob {
+	libraryJobsMu.Lock()
+	defer libraryJobsMu.Unlock()
+	if j, ok := libraryJobs[id]; ok {
+		return j
+	}
+	if p, name, size, ok := findCachedPackage(id); ok {
+		return libraryDownloadJob{ID: id, State: "ready", FileName: name, Path: p, Bytes: size, Total: size, Percent: 100}
+	}
+	return libraryDownloadJob{ID: id, State: "idle"}
+}
+
+func setLibraryJob(id string, fn func(*libraryDownloadJob)) libraryDownloadJob {
+	libraryJobsMu.Lock()
+	defer libraryJobsMu.Unlock()
+	j := libraryJobs[id]
+	j.ID = id
+	fn(&j)
+	j.Updated = time.Now()
+	libraryJobs[id] = j
+	return j
+}
+
+func remoteDownloadName(resp *http.Response, rawURL string) string {
+	if cd := resp.Header.Get("Content-Disposition"); cd != "" {
+		if _, params, err := mime.ParseMediaType(cd); err == nil {
+			if n := safeFileName(params["filename"]); n != "" && n != "file" {
+				return n
+			}
+	}
+	u, _ := url.Parse(rawURL)
+	name := safeFileName(filepath.Base(u.Path))
+	if name == "" || name == "." || name == "file" || !strings.Contains(name, ".") {
+		name = "download.apk"
+	}
+	return name
+}
+
+func downloadAppToCache(ctx context.Context, app appItem) (libraryDownloadJob, error) {
+	if strings.TrimSpace(app.URL) == "" {
+		return libraryDownloadJob{}, errors.New("ứng dụng chưa có link tải")
+	}
+	u, err := url.Parse(app.URL)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
+		return libraryDownloadJob{}, errors.New("URL không hợp lệ")
+	}
+
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, app.URL, nil)
+	req.Header.Set("User-Agent", "GConnect/"+appVersion)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return libraryDownloadJob{}, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return libraryDownloadJob{}, fmt.Errorf("tải file lỗi HTTP %d", resp.StatusCode)
+	}
+
+	name := remoteDownloadName(resp, app.URL)
+	dir := libraryDownloadDir()
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		return libraryDownloadJob{}, err
+	}
+	clearCachedPackages(app.ID)
+	finalPath := filepath.Join(dir, libraryCachePrefix(app.ID)+name)
+	partPath := finalPath + ".part"
+	f, err := os.Create(partPath)
+	if err != nil {
+		return libraryDownloadJob{}, err
+	}
+
+	total := resp.ContentLength
+	setLibraryJob(app.ID, func(j *libraryDownloadJob) {
+		j.State = "downloading"
+		j.FileName = name
+		j.Path = partPath
+		j.Bytes = 0
+		j.Total = total
+		j.Percent = 0
+		j.Error = ""
+	})
+
+	buf := make([]byte, 256*1024)
+	var done int64
+	for {
+		n, readErr := resp.Body.Read(buf)
+		if n > 0 {
+			if _, err = f.Write(buf[:n]); err != nil {
+				readErr = err
+			}
+			done += int64(n)
+			pct := 0
+			if total > 0 {
+				pct = int(done * 100 / total)
+				if pct > 99 {
+					pct = 99
+				}
+			}
+			setLibraryJob(app.ID, func(j *libraryDownloadJob) {
+				j.State = "downloading"
+				j.FileName = name
+				j.Bytes = done
+				j.Total = total
+				j.Percent = pct
+			})
+		}
+		if readErr != nil {
+			if errors.Is(readErr, io.EOF) {
+				break
+			}
+			_ = f.Close()
+			_ = os.Remove(partPath)
+			return libraryDownloadJob{}, readErr
+		}
+	}
+	if err := f.Close(); err != nil {
+		_ = os.Remove(partPath)
+		return libraryDownloadJob{}, err
+	}
+	if err := os.Rename(partPath, finalPath); err != nil {
+		_ = os.Remove(partPath)
+		return libraryDownloadJob{}, err
+	}
+	st, _ := os.Stat(finalPath)
+	size := done
+	if st != nil {
+		size = st.Size()
+	}
+	job := setLibraryJob(app.ID, func(j *libraryDownloadJob) {
+		j.State = "ready"
+		j.FileName = name
+		j.Path = finalPath
+		j.Bytes = size
+		j.Total = size
+		j.Percent = 100
+		j.Error = ""
+	})
+	return job, nil
+}
+
+func handleLibraryCacheStart(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		jsonErr(w, 405, errors.New("POST only"))
+		return
+	}
+	var q struct{ ID string `json:"id"` }
+	if err := decodeJSON(r, &q); err != nil {
+		jsonErr(w, 400, err)
+		return
+	}
+	app, err := findApp(q.ID)
+	if err != nil {
+		jsonErr(w, 404, err)
+		return
+	}
+	if app.URL == "" {
+		jsonErr(w, 400, errors.New("ứng dụng chưa có link tải"))
+		return
+	}
+	cur := libraryJobSnapshot(app.ID)
+	if cur.State == "downloading" || cur.State == "ready" || cur.State == "installing" {
+		jsonOK(w, cur)
+		return
+	}
+	setLibraryJob(app.ID, func(j *libraryDownloadJob) {
+		j.State = "downloading"
+		j.Bytes = 0
+		j.Total = 0
+		j.Percent = 0
+		j.Error = ""
+	})
+	go func(a appItem) {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
+		defer cancel()
+		if _, err := downloadAppToCache(ctx, a); err != nil {
+			setLibraryJob(a.ID, func(j *libraryDownloadJob) {
+				j.State = "error"
+				j.Error = err.Error()
+				j.Percent = 0
+			})
+		}
+	}(app)
+	jsonOK(w, libraryJobSnapshot(app.ID))
+}
+
+func handleLibraryCacheStatus(w http.ResponseWriter, r *http.Request) {
+	id := strings.TrimSpace(r.URL.Query().Get("id"))
+	if id == "" {
+		jsonErr(w, 400, errors.New("thiếu id ứng dụng"))
+		return
+	}
+	jsonOK(w, libraryJobSnapshot(id))
+}
+
+func handleLibraryCacheInstall(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		jsonErr(w, 405, errors.New("POST only"))
+		return
+	}
+	var q struct{ ID string `json:"id"` }
+	if err := decodeJSON(r, &q); err != nil {
+		jsonErr(w, 400, err)
+		return
+	}
+	path, name, _, ok := findCachedPackage(q.ID)
+	if !ok {
+		jsonErr(w, 404, errors.New("chưa tải file ứng dụng"))
+		return
+	}
+	setLibraryJob(q.ID, func(j *libraryDownloadJob) {
+		j.State = "installing"
+		j.FileName = name
+		j.Path = path
+		j.Percent = 100
+		j.Error = ""
+	})
+	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Minute)
+	defer cancel()
+	msg, err := installPackage(ctx, path, name)
+	if err != nil {
+		setLibraryJob(q.ID, func(j *libraryDownloadJob) {
+			j.State = "ready"
+			j.Error = err.Error()
+		})
+		jsonErr(w, 500, err)
+		return
+	}
+	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+		setLibraryJob(q.ID, func(j *libraryDownloadJob) {
+			j.State = "ready"
+			j.Error = "cài thành công nhưng xóa file tải lỗi: " + err.Error()
+		})
+		jsonErr(w, 500, fmt.Errorf("cài thành công nhưng xóa file tải lỗi: %w", err))
+		return
+	}
+	setLibraryJob(q.ID, func(j *libraryDownloadJob) {
+		j.State = "idle"
+		j.FileName = ""
+		j.Path = ""
+		j.Bytes = 0
+		j.Total = 0
+		j.Percent = 0
+		j.Error = ""
+	})
+	jsonWrite(w, 200, apiResponse{Success: true, Message: msg, Data: map[string]any{"deleted": true}})
+}
+
 func handleRemoteDownload(w http.ResponseWriter, r *http.Request) {
 	a, err := findApp(r.URL.Query().Get("id"))
 	if err != nil {
