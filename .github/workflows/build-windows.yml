@@ -29,6 +29,24 @@ jobs:
           go test ./...
           go vet ./...
 
+      - name: Verify exact v2.2 frontend and JavaScript syntax
+        shell: pwsh
+        run: |
+          $html = Get-Content "public/index.html" -Raw
+          $matches = [regex]::Matches($html, '<script\b[^>]*>([\s\S]*?)</script>', [System.Text.RegularExpressions.RegexOptions]::IgnoreCase)
+          $checked = 0
+          foreach ($m in $matches) {
+            $code = $m.Groups[1].Value
+            if ([string]::IsNullOrWhiteSpace($code)) { continue }
+            $tmp = Join-Path $env:RUNNER_TEMP ("gconnect-v22-inline-" + $checked + ".js")
+            Set-Content -Path $tmp -Value $code -Encoding UTF8
+            node --check $tmp
+            if ($LASTEXITCODE -ne 0) { throw "Frontend v2.2 JavaScript syntax error" }
+            $checked++
+          }
+          if ($checked -lt 1) { throw "Khong tim thay JavaScript" }
+          Write-Host "Frontend v2.2 syntax PASS"
+
       - name: Build GConnect.exe
         shell: pwsh
         env:
@@ -72,7 +90,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path dist/GConnect/uploads | Out-Null
           Copy-Item THIRD_PARTY_NOTICES.txt dist/GConnect/ -ErrorAction SilentlyContinue
           @"
-          GCONNECT v2.2 - BAN WINDOWS DUNG NGAY
+          GCONNECT v2.2.5 STABLE - BAN WINDOWS DUNG NGAY
 
           1. Giai nen TOAN BO file ZIP.
           2. Chay GConnect.exe. Mot cua so console chinh se duoc giu mo.
@@ -85,16 +103,72 @@ jobs:
           Nen doi trong config/settings.json
           "@ | Set-Content -Encoding UTF8 dist/GConnect/README.txt
 
+      - name: Smoke test stable runtime
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $appDir = (Resolve-Path "dist/GConnect").Path
+          $exe = Join-Path $appDir "GConnect.exe"
+          $adb = Join-Path $appDir "adb.exe"
+          $env:GCONNECT_NO_BROWSER = "1"
+
+          & $adb kill-server 2>$null
+          $g = Start-Process -FilePath $exe -WorkingDirectory $appDir -PassThru
+
+          try {
+            $healthOk = $false
+            for ($i=0; $i -lt 30; $i++) {
+              Start-Sleep -Milliseconds 500
+              try {
+                $health = Invoke-RestMethod -Uri "http://127.0.0.1:8341/api/health" -TimeoutSec 2
+                if ($health.success -eq $true) { $healthOk = $true; break }
+              } catch {}
+            }
+            if (-not $healthOk) { throw "GConnect server khong khoi dong" }
+
+            Start-Sleep -Milliseconds 700
+            $adbPath = [IO.Path]::GetFullPath($adb)
+            $adbProc = Get-Process adb -ErrorAction SilentlyContinue | Where-Object {
+              try { [IO.Path]::GetFullPath($_.Path) -ieq $adbPath } catch { $false }
+            }
+            if (-not $adbProc) { throw "ADB cua GConnect khong chay sau startup" }
+
+            $devices = Invoke-RestMethod -Uri "http://127.0.0.1:8341/api/devices" -TimeoutSec 10
+            if ($devices.success -ne $true) { throw "API devices that bai" }
+
+            Invoke-RestMethod -Uri "http://127.0.0.1:8341/api/app/exit" -Method Post -TimeoutSec 5 | Out-Null
+
+            for ($i=0; $i -lt 20 -and -not $g.HasExited; $i++) {
+              Start-Sleep -Milliseconds 250
+              $g.Refresh()
+            }
+            if (-not $g.HasExited) { throw "GConnect khong thoat" }
+
+            Start-Sleep -Milliseconds 800
+            $left = Get-Process adb -ErrorAction SilentlyContinue | Where-Object {
+              try { [IO.Path]::GetFullPath($_.Path) -ieq $adbPath } catch { $false }
+            }
+            if ($left) { throw "ADB cua GConnect van con sau khi thoat" }
+
+            Write-Host "STABLE SMOKE PASS: frontend v2.2 + server + ADB startup + devices + exit cleanup"
+          }
+          finally {
+            if ($g -and -not $g.HasExited) {
+              Stop-Process -Id $g.Id -Force -ErrorAction SilentlyContinue
+            }
+            & $adb kill-server 2>$null
+          }
+
       - name: Create ZIP
         shell: pwsh
         run: |
-          Compress-Archive -Path dist/GConnect -DestinationPath dist/GConnect-v2.2-Windows-console-scrcpy.zip -Force
-          Get-FileHash dist/GConnect-v2.2-Windows-console-scrcpy.zip -Algorithm SHA256 | Format-List
+          Compress-Archive -Path dist/GConnect -DestinationPath dist/GConnect-v2.2.5-Stable-Windows-console-scrcpy.zip -Force
+          Get-FileHash dist/GConnect-v2.2.5-Stable-Windows-console-scrcpy.zip -Algorithm SHA256 | Format-List
 
       - name: Upload Windows ZIP
         uses: actions/upload-artifact@v4
         with:
-          name: GConnect-v2.2-Windows-console-scrcpy
-          path: dist/GConnect-v2.2-Windows-console-scrcpy.zip
+          name: GConnect-v2.2.5-Stable-Windows-console-scrcpy
+          path: dist/GConnect-v2.2.5-Stable-Windows-console-scrcpy.zip
           if-no-files-found: error
           retention-days: 90
