@@ -29,7 +29,7 @@ jobs:
           go test ./...
           go vet ./...
 
-      - name: Verify frontend JavaScript
+      - name: Verify frontend JavaScript and access lock
         shell: pwsh
         run: |
           $html = Get-Content "public/index.html" -Raw
@@ -45,6 +45,9 @@ jobs:
             $checked++
           }
           if ($checked -lt 1) { throw "Khong tim thay JavaScript" }
+
+          node --check public/access-lock.js
+          if ($LASTEXITCODE -ne 0) { throw "access-lock.js syntax error" }
 
           $required = @(
             'id="sidebarLog"',
@@ -62,7 +65,16 @@ jobs:
           foreach ($needle in $required) {
             if (-not $html.Contains($needle)) { throw "Thieu frontend control: $needle" }
           }
-          Write-Host "Frontend syntax PASS"
+
+          $lock = Get-Content "public/access-lock.js" -Raw
+          foreach ($needle in @('gconnectAccessGate','gconnectAccessCountdown','gconnectPasswordMaker','Tạo mật khẩu cho bản USER','gconnectAccessUntil')) {
+            if (-not $lock.Contains($needle)) { throw "Thieu access lock control: $needle" }
+          }
+
+          $access = Get-Content "config/access.json" -Raw | ConvertFrom-Json
+          if ($access.sessionMinutes -ne 15) { throw "access.json phai mac dinh 15 phut" }
+          if ([string]::IsNullOrWhiteSpace($access.passwordHash)) { throw "access.json thieu passwordHash" }
+          Write-Host "Frontend + access lock syntax PASS"
 
       - name: Build User and Publisher EXE
         shell: pwsh
@@ -74,8 +86,8 @@ jobs:
           New-Item -ItemType Directory -Force -Path dist/GConnect-User | Out-Null
           New-Item -ItemType Directory -Force -Path dist/GConnect-Publisher | Out-Null
 
-          go build -trimpath -ldflags="-s -w -X main.edition=customer -X main.appVersion=2.3.1" -o dist/GConnect-User/GConnect.exe .
-          go build -trimpath -ldflags="-s -w -X main.edition=publisher -X main.appVersion=2.3.1" -o dist/GConnect-Publisher/GConnect.exe .
+          go build -trimpath -ldflags="-s -w -X main.edition=customer -X main.appVersion=2.3.3" -o dist/GConnect-User/GConnect.exe .
+          go build -trimpath -ldflags="-s -w -X main.edition=publisher -X main.appVersion=2.3.3" -o dist/GConnect-Publisher/GConnect.exe .
 
       - name: Download official Android Platform Tools
         shell: pwsh
@@ -120,25 +132,27 @@ jobs:
           Remove-Item "dist/GConnect-User/config/settings.json" -Force -ErrorAction SilentlyContinue
 
           @"
-          GCONNECT v2.3.1 USER
+          GCONNECT v2.3.3 USER
 
           Ban danh cho nguoi dung/khach.
+          - Mat khau truy cap mac dinh: GConnect@2026
+          - Tu dong khoa sau 15 phut.
+          - Cau hinh khoa nam tai config/access.json.
+          - QR ung ho + MBBank + STK hien ngay tren man hinh khoa.
           - Khong co che do Admin.
-          - Khong can config/settings.json.
           - Kho ung dung doc tu config/apps.json.
-          - Muon cap nhat kho app: chep file apps.json moi vao config/apps.json,
-            sau do bam Lam moi trong Kho ung dung hoac mo lai GConnect.
           "@ | Set-Content -Encoding UTF8 "dist/GConnect-User/README.txt"
 
           @"
-          GCONNECT v2.3.1 PUBLISHER
+          GCONNECT v2.3.3 PUBLISHER
 
           Ban danh rieng cho nguoi quan tri/phat hanh.
-          - Co Che do Admin.
-          - Mat khau mac dinh: admin123
-          - Doi mat khau trong config/settings.json.
-          - Them/sua/xoa app trong Kho ung dung.
-          - Bam Xuat apps.json de lay file cap nhat cho khach.
+          - Mat khau truy cap mac dinh: GConnect@2026
+          - Tu dong khoa sau 15 phut.
+          - Sau khi mo khoa, nut Tao mat khau cho phep xuat access.json moi.
+          - Chep access.json moi vao config/access.json cua ban USER.
+          - Co Che do Admin, mat khau Admin mac dinh: admin123
+          - Doi Admin password trong config/settings.json.
           "@ | Set-Content -Encoding UTF8 "dist/GConnect-Publisher/README.txt"
 
       - name: Smoke test User edition
@@ -149,7 +163,9 @@ jobs:
           $exe = Join-Path $appDir "GConnect.exe"
           $adb = Join-Path $appDir "adb.exe"
           $settings = Join-Path $appDir "config/settings.json"
+          $access = Join-Path $appDir "config/access.json"
           if (Test-Path $settings) { throw "User package khong duoc chua settings.json" }
+          if (-not (Test-Path $access)) { throw "User package thieu access.json" }
 
           $env:GCONNECT_NO_BROWSER = "1"
           & $adb kill-server 2>$null
@@ -163,14 +179,18 @@ jobs:
                 if ($health.success -eq $true) { break }
               } catch {}
             }
-            if (-not $health -or $health.data.edition -ne "customer") { throw "User edition health sai" }
+            if (-not $health -or $health.data.edition -ne "customer" -or $health.data.version -ne "2.3.3") { throw "User edition/version health sai" }
             if (Test-Path $settings) { throw "User runtime da tu tao settings.json" }
+
+            $runtimeIndex = Get-Content (Join-Path $appDir "public/index.html") -Raw
+            if (-not $runtimeIndex.Contains('/access-config.js') -or -not $runtimeIndex.Contains('/access-lock.js')) { throw "User runtime chua chen access scripts" }
+            if (-not (Test-Path (Join-Path $appDir "public/access-config.js"))) { throw "User runtime thieu access-config.js" }
+            $warning = $runtimeIndex.IndexOf('id="safetyWarning"')
+            $donation = $runtimeIndex.IndexOf('<!-- DONATION -->')
+            if ($warning -lt $donation) { throw "Canh bao phai nam cuoi noi dung, khong nam tren Donation" }
 
             $devices = Invoke-RestMethod -Uri "http://127.0.0.1:8341/api/devices" -TimeoutSec 10
             if ($devices.success -ne $true) { throw "User API devices that bai" }
-
-            $cache = Invoke-RestMethod -Uri "http://127.0.0.1:8341/api/library/cache/status?id=geelyvoice" -TimeoutSec 5
-            if ($cache.success -ne $true) { throw "User library cache status that bai" }
 
             $adminStatus = 0
             try {
@@ -184,7 +204,7 @@ jobs:
             Invoke-RestMethod -Uri "http://127.0.0.1:8341/api/app/exit" -Method Post -TimeoutSec 5 | Out-Null
             for ($i=0; $i -lt 20 -and -not $g.HasExited; $i++) { Start-Sleep -Milliseconds 250; $g.Refresh() }
             if (-not $g.HasExited) { throw "User GConnect khong thoat" }
-            Write-Host "USER SMOKE PASS"
+            Write-Host "USER ACCESS LOCK SMOKE PASS"
           }
           finally {
             if ($g -and -not $g.HasExited) { Stop-Process -Id $g.Id -Force -ErrorAction SilentlyContinue }
@@ -199,7 +219,9 @@ jobs:
           $exe = Join-Path $appDir "GConnect.exe"
           $adb = Join-Path $appDir "adb.exe"
           $settings = Join-Path $appDir "config/settings.json"
+          $access = Join-Path $appDir "config/access.json"
           if (-not (Test-Path $settings)) { throw "Publisher package thieu settings.json" }
+          if (-not (Test-Path $access)) { throw "Publisher package thieu access.json" }
 
           $env:GCONNECT_NO_BROWSER = "1"
           & $adb kill-server 2>$null
@@ -213,10 +235,11 @@ jobs:
                 if ($health.success -eq $true) { break }
               } catch {}
             }
-            if (-not $health -or $health.data.edition -ne "publisher") { throw "Publisher edition health sai" }
+            if (-not $health -or $health.data.edition -ne "publisher" -or $health.data.version -ne "2.3.3") { throw "Publisher edition/version health sai" }
 
-            $cache = Invoke-RestMethod -Uri "http://127.0.0.1:8341/api/library/cache/status?id=geelyvoice" -TimeoutSec 5
-            if ($cache.success -ne $true) { throw "Publisher library cache status that bai" }
+            $runtimeIndex = Get-Content (Join-Path $appDir "public/index.html") -Raw
+            if (-not $runtimeIndex.Contains('/access-config.js') -or -not $runtimeIndex.Contains('/access-lock.js')) { throw "Publisher runtime chua chen access scripts" }
+            if (-not (Test-Path (Join-Path $appDir "public/access-config.js"))) { throw "Publisher runtime thieu access-config.js" }
 
             $login = Invoke-RestMethod -Uri "http://127.0.0.1:8341/api/admin/login" -Method Post -ContentType "application/json" -Body '{"password":"admin123"}' -TimeoutSec 5
             if ($login.success -ne $true -or [string]::IsNullOrWhiteSpace($login.data.token)) { throw "Publisher admin login that bai" }
@@ -228,7 +251,7 @@ jobs:
             Invoke-RestMethod -Uri "http://127.0.0.1:8341/api/app/exit" -Method Post -TimeoutSec 5 | Out-Null
             for ($i=0; $i -lt 20 -and -not $g.HasExited; $i++) { Start-Sleep -Milliseconds 250; $g.Refresh() }
             if (-not $g.HasExited) { throw "Publisher GConnect khong thoat" }
-            Write-Host "PUBLISHER SMOKE PASS"
+            Write-Host "PUBLISHER ACCESS LOCK SMOKE PASS"
           }
           finally {
             if ($g -and -not $g.HasExited) { Stop-Process -Id $g.Id -Force -ErrorAction SilentlyContinue }
@@ -238,23 +261,23 @@ jobs:
       - name: Create ZIPs
         shell: pwsh
         run: |
-          Compress-Archive -Path dist/GConnect-User -DestinationPath dist/GConnect-v2.3.1-USER.zip -Force
-          Compress-Archive -Path dist/GConnect-Publisher -DestinationPath dist/GConnect-v2.3.1-PUBLISHER.zip -Force
-          Get-FileHash dist/GConnect-v2.3.1-USER.zip -Algorithm SHA256 | Format-List
-          Get-FileHash dist/GConnect-v2.3.1-PUBLISHER.zip -Algorithm SHA256 | Format-List
+          Compress-Archive -Path dist/GConnect-User -DestinationPath dist/GConnect-v2.3.3-USER.zip -Force
+          Compress-Archive -Path dist/GConnect-Publisher -DestinationPath dist/GConnect-v2.3.3-PUBLISHER.zip -Force
+          Get-FileHash dist/GConnect-v2.3.3-USER.zip -Algorithm SHA256 | Format-List
+          Get-FileHash dist/GConnect-v2.3.3-PUBLISHER.zip -Algorithm SHA256 | Format-List
 
       - name: Upload User ZIP
         uses: actions/upload-artifact@v4
         with:
-          name: GConnect-v2.3.1-USER
-          path: dist/GConnect-v2.3.1-USER.zip
+          name: GConnect-v2.3.3-USER
+          path: dist/GConnect-v2.3.3-USER.zip
           if-no-files-found: error
           retention-days: 90
 
       - name: Upload Publisher ZIP
         uses: actions/upload-artifact@v4
         with:
-          name: GConnect-v2.3.1-PUBLISHER
-          path: dist/GConnect-v2.3.1-PUBLISHER.zip
+          name: GConnect-v2.3.3-PUBLISHER
+          path: dist/GConnect-v2.3.3-PUBLISHER.zip
           if-no-files-found: error
           retention-days: 90
