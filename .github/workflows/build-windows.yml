@@ -185,4 +185,4 @@ jobs:
           name: GConnect-v2.2.4-Windows-console-scrcpy
           path: dist/GConnect-v2.2.4-Windows-console-scrcpy.zip
           if-no-files-found: error
-          retention-days: 90
+          retention-days: 14
