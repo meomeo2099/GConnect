@@ -1,9 +1,9 @@
 package main
 
 import (
-	"archive/zip"
 	"context"
 	"crypto/rand"
+	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -11,10 +11,12 @@ import (
 	"io"
 	"log"
 	"mime"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -26,23 +28,27 @@ import (
 )
 
 const (
+	appVersion = "2.3.0"
 	listenAddr = "127.0.0.1:8341"
 	baseURL    = "http://127.0.0.1:8341"
 )
 
 var (
-	exeDir        string
-	adbExecutable     string
+	exeDir           string
+	adbExecutable    string
 	scrcpyExecutable string
-	activeDevice      string
-	activeMu      sync.RWMutex
-	scrcpyMu      sync.Mutex
-	scrcpyCmd     *exec.Cmd
-	adminTokens   = map[string]time.Time{}
-	tokenMu       sync.Mutex
-	cleanupOnce   sync.Once
-	ipRE          = regexp.MustCompile(`^[0-9a-fA-F:.%-]+$`)
-	pkgRE         = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
+	activeDevice     string
+	activeMu         sync.RWMutex
+	scrcpyMu         sync.Mutex
+	scrcpyCmd        *exec.Cmd
+	adminTokens      = map[string]time.Time{}
+	tokenMu          sync.Mutex
+	cleanupOnce      sync.Once
+	ipRE             = regexp.MustCompile(`^[0-9a-fA-F:.%-]+$`)
+	pkgRE            = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
+	pairCodeRE       = regexp.MustCompile(`^[0-9]{6}$`)
+	unsafeNameRE     = regexp.MustCompile(`[^A-Za-z0-9._()\- ]+`)
+	slugRE           = regexp.MustCompile(`[^a-z0-9]+`)
 )
 
 type apiResponse struct {
@@ -76,6 +82,16 @@ func main() {
 	exeDir, err = executableDir()
 	if err != nil {
 		log.Fatal(err)
+	}
+	ln, err := net.Listen("tcp", listenAddr)
+	if err != nil {
+		// Thường do đã mở GConnect rồi: chỉ mở lại trình duyệt, không đụng tới ADB/temp của bản đang chạy.
+		fmt.Printf("[!] Cong %s dang duoc dung (GConnect da chay?): %v\n", listenAddr, err)
+		if os.Getenv("GCONNECT_NO_BROWSER") != "1" {
+			_ = openBrowser(baseURL)
+		}
+		time.Sleep(3 * time.Second)
+		os.Exit(1)
 	}
 	adbExecutable = os.Getenv("GCONNECT_ADB")
 	if adbExecutable == "" {
@@ -113,56 +129,56 @@ func main() {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/health", func(w http.ResponseWriter, r *http.Request) {
-		jsonOK(w, map[string]any{"version": "2.2.4", "addr": listenAddr, "scrcpy": scrcpyAvailable()})
+		jsonOK(w, map[string]any{"version": appVersion, "addr": listenAddr, "scrcpy": scrcpyAvailable()})
 	})
 	mux.HandleFunc("/api/check", handleCheck)
 	mux.HandleFunc("/api/devices", handleDevices)
-	mux.HandleFunc("/api/device/select", handleSelectDevice)
-	mux.HandleFunc("/api/disconnect-all", handleDisconnectAll)
-	mux.HandleFunc("/api/pair", handlePair)
-	mux.HandleFunc("/api/connect", handleConnect)
+	mux.HandleFunc("/api/device/select", postOnly(handleSelectDevice))
+	mux.HandleFunc("/api/disconnect-all", postOnly(handleDisconnectAll))
+	mux.HandleFunc("/api/pair", postOnly(handlePair))
+	mux.HandleFunc("/api/connect", postOnly(handleConnect))
 	mux.HandleFunc("/api/device-info", handleDeviceInfo)
 	mux.HandleFunc("/api/apps", handleApps)
-	mux.HandleFunc("/api/apps/action", handleAppAction)
+	mux.HandleFunc("/api/apps/action", postOnly(handleAppAction))
 	mux.HandleFunc("/api/apps/extract", handleExtractAPK)
 	mux.HandleFunc("/api/files", handleFiles)
-	mux.HandleFunc("/api/files/upload", handleFileUpload)
+	mux.HandleFunc("/api/files/upload", postOnly(handleFileUpload))
 	mux.HandleFunc("/api/files/download", handleFileDownload)
-	mux.HandleFunc("/api/files/delete", handleFileDelete)
-	mux.HandleFunc("/api/files/mkdir", handleFileMkdir)
-	mux.HandleFunc("/api/files/rename", handleFileRename)
-	mux.HandleFunc("/api/shell", handleShell)
+	mux.HandleFunc("/api/files/delete", postOnly(handleFileDelete))
+	mux.HandleFunc("/api/files/mkdir", postOnly(handleFileMkdir))
+	mux.HandleFunc("/api/files/rename", postOnly(handleFileRename))
+	mux.HandleFunc("/api/shell", postOnly(handleShell))
 	mux.HandleFunc("/api/logcat", handleLogcat)
 	mux.HandleFunc("/api/screen/frame", handleScreenFrame)
-	mux.HandleFunc("/api/screen/key", handleScreenKey)
-	mux.HandleFunc("/api/screen/tap", handleScreenTap)
-	mux.HandleFunc("/api/screen/swipe", handleScreenSwipe)
-	mux.HandleFunc("/api/screen/text", handleScreenText)
+	mux.HandleFunc("/api/screen/key", postOnly(handleScreenKey))
+	mux.HandleFunc("/api/screen/tap", postOnly(handleScreenTap))
+	mux.HandleFunc("/api/screen/swipe", postOnly(handleScreenSwipe))
+	mux.HandleFunc("/api/screen/text", postOnly(handleScreenText))
 	mux.HandleFunc("/api/scrcpy/status", handleScrcpyStatus)
-	mux.HandleFunc("/api/scrcpy/start", handleScrcpyStart)
-	mux.HandleFunc("/api/scrcpy/stop", handleScrcpyStop)
-	mux.HandleFunc("/api/tools/reboot", handleReboot)
-	mux.HandleFunc("/api/tools/restart-adb", handleRestartADB)
-	mux.HandleFunc("/api/install-apk", handleInstallUpload)
+	mux.HandleFunc("/api/scrcpy/start", postOnly(handleScrcpyStart))
+	mux.HandleFunc("/api/scrcpy/stop", postOnly(handleScrcpyStop))
+	mux.HandleFunc("/api/tools/reboot", postOnly(handleReboot))
+	mux.HandleFunc("/api/tools/restart-adb", postOnly(handleRestartADB))
+	mux.HandleFunc("/api/install-apk", postOnly(handleInstallUpload))
 	mux.HandleFunc("/api/library", handleLocalLibrary)
-	mux.HandleFunc("/api/install-library", handleInstallLocalLibrary)
+	mux.HandleFunc("/api/install-library", postOnly(handleInstallLocalLibrary))
 	mux.HandleFunc("/api/library/remote", handleRemoteLibrary)
 	mux.HandleFunc("/api/library/download", handleRemoteDownload)
-	mux.HandleFunc("/api/library/install", handleRemoteInstall)
-	mux.HandleFunc("/api/admin/login", handleAdminLogin)
+	mux.HandleFunc("/api/library/install", postOnly(handleRemoteInstall))
+	mux.HandleFunc("/api/admin/login", postOnly(handleAdminLogin))
 	mux.HandleFunc("/api/admin/apps", handleAdminApps)
-	mux.HandleFunc("/api/app/exit", handleAppExit)
+	mux.HandleFunc("/api/app/exit", postOnly(handleAppExit))
 
 	publicDir := filepath.Join(exeDir, "public")
 	mux.Handle("/", http.FileServer(http.Dir(publicDir)))
 
-	srv := &http.Server{Addr: listenAddr, Handler: securityHeaders(mux), ReadHeaderTimeout: 10 * time.Second}
+	srv := &http.Server{Addr: listenAddr, Handler: localGuard(securityHeaders(mux)), ReadHeaderTimeout: 10 * time.Second}
 	if os.Getenv("GCONNECT_NO_BROWSER") != "1" {
 		go func() { time.Sleep(500 * time.Millisecond); _ = openBrowser(baseURL) }()
 	}
 	fmt.Printf("[+] GConnect - ADB Manager dang chay tai %s\n", baseURL)
 	fmt.Println("[+] Dong cua so nay hoac bam \"Thoat GConnect\" tren web de thoat.")
-	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+	if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		log.Fatal(err)
 	}
 }
@@ -175,6 +191,9 @@ func executableDir() (string, error) {
 	return filepath.Dir(p), nil
 }
 func ensureDirs() {
+	// Chỉ gọi sau khi đã giữ được cổng 8341 (không có bản GConnect nào khác đang chạy):
+	// dọn file tạm còn sót (XAPK vài GB) nếu lần trước GConnect bị tắt giữa chừng.
+	_ = os.RemoveAll(filepath.Join(exeDir, "temp"))
 	for _, d := range []string{"public", "config", "apks", "uploads", "temp"} {
 		_ = os.MkdirAll(filepath.Join(exeDir, d), 0755)
 	}
@@ -278,6 +297,8 @@ func ctx20(r *http.Request) (context.Context, context.CancelFunc) {
 	return context.WithTimeout(r.Context(), 20*time.Second)
 }
 
+var adbStates = map[string]bool{"device": true, "offline": true, "unauthorized": true, "authorizing": true, "connecting": true, "recovery": true, "rescue": true, "sideload": true, "bootloader": true, "host": true, "unknown": true, "no": true}
+
 func parseDevices(out string) []map[string]string {
 	var list []map[string]string
 	for _, line := range strings.Split(out, "\n") {
@@ -286,7 +307,9 @@ func parseDevices(out string) []map[string]string {
 			continue
 		}
 		f := strings.Fields(line)
-		if len(f) >= 2 {
+		// Chỉ nhận dòng có trạng thái ADB hợp lệ, bỏ các dòng thông báo như
+		// "adb server version (41) doesn't match this client (42); killing...".
+		if len(f) >= 2 && adbStates[f[1]] {
 			list = append(list, map[string]string{"serial": f[0], "state": f[1], "detail": strings.Join(f[2:], " ")})
 		}
 	}
@@ -311,10 +334,33 @@ func handleDevices(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	list := parseDevices(out)
-	activeMu.RLock()
+	var ready []string
+	for _, d := range list {
+		if d["state"] == "device" {
+			ready = append(ready, d["serial"])
+		}
+	}
+	// Bỏ thiết bị đã rút/mất kết nối để các lệnh sau không báo "device not found";
+	// nếu chỉ còn đúng một thiết bị thì tự chọn.
+	activeMu.Lock()
+	if activeDevice != "" && !containsString(ready, activeDevice) {
+		activeDevice = ""
+	}
+	if activeDevice == "" && len(ready) == 1 {
+		activeDevice = ready[0]
+	}
 	a := activeDevice
-	activeMu.RUnlock()
+	activeMu.Unlock()
 	jsonOK(w, map[string]any{"devices": list, "active": a})
+}
+
+func containsString(list []string, s string) bool {
+	for _, x := range list {
+		if x == s {
+			return true
+		}
+	}
+	return false
 }
 func handleSelectDevice(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
@@ -354,7 +400,7 @@ func handlePair(w http.ResponseWriter, r *http.Request) {
 		jsonErr(w, 400, err)
 		return
 	}
-	if !ipRE.MatchString(q.IP) || !validPort(q.Port) || !regexp.MustCompile(`^[0-9]{6}$`).MatchString(q.Code) {
+	if !ipRE.MatchString(q.IP) || !validPort(q.Port) || !pairCodeRE.MatchString(q.Code) {
 		jsonErr(w, 400, errors.New("IP/port/mã ghép đôi không hợp lệ"))
 		return
 	}
@@ -363,6 +409,10 @@ func handlePair(w http.ResponseWriter, r *http.Request) {
 	out, err := runADBNoDevice(ctx, "pair", q.IP+":"+q.Port, q.Code)
 	if err != nil {
 		jsonErr(w, 500, err)
+		return
+	}
+	if !strings.Contains(strings.ToLower(out), "success") {
+		jsonErr(w, 502, errors.New(out))
 		return
 	}
 	jsonMsg(w, out)
@@ -385,35 +435,81 @@ func handleConnect(w http.ResponseWriter, r *http.Request) {
 		jsonErr(w, 500, err)
 		return
 	}
-	if strings.Contains(strings.ToLower(out), "connected") {
-		activeMu.Lock()
-		activeDevice = serial
-		activeMu.Unlock()
+	// adb connect thường trả exit code 0 kể cả khi thất bại, nên phải đọc nội dung.
+	low := strings.ToLower(out)
+	if strings.Contains(low, "authenticate") || strings.Contains(low, "unauthorized") {
+		jsonErr(w, 502, errors.New(out+"\n→ Hãy bấm \"Cho phép gỡ lỗi\" trên màn hình xe rồi kết nối lại."))
+		return
 	}
+	if !strings.Contains(low, "connected to") || strings.Contains(low, "failed") || strings.Contains(low, "cannot") {
+		jsonErr(w, 502, errors.New(out))
+		return
+	}
+	activeMu.Lock()
+	activeDevice = serial
+	activeMu.Unlock()
 	jsonMsg(w, out)
 }
 
+// shell chạy một lệnh shell trên thiết bị. adb client nối các tham số sau "shell"
+// bằng dấu cách mà KHÔNG escape, nên lệnh phải được gửi nguyên văn trong MỘT tham số.
+// (Bản cũ gửi "sh" "-c" cmd làm sh trên xe chỉ nhận từ đầu tiên của lệnh → File Manager,
+// ADB Terminal và xoá/tạo thư mục chạy sai.)
 func shell(ctx context.Context, command string) (string, error) {
-	return runADB(ctx, "shell", "sh", "-c", command)
+	return runADB(ctx, "shell", command)
 }
 func prop(ctx context.Context, k string) string {
 	s, _ := runADB(ctx, "shell", "getprop", k)
 	return strings.TrimSpace(s)
 }
+
+var deviceInfoScript = strings.Join([]string{
+	"echo @@model; getprop ro.product.model",
+	"echo @@manufacturer; getprop ro.product.manufacturer",
+	"echo @@android; getprop ro.build.version.release",
+	"echo @@sdk; getprop ro.build.version.sdk",
+	"echo @@build; getprop ro.build.display.id",
+	"echo @@cpu; getprop ro.board.platform",
+	"echo @@abi; getprop ro.product.cpu.abilist",
+	"echo @@resolution; wm size",
+	"echo @@density; wm density",
+	"echo @@memory; head -n 1 /proc/meminfo",
+	"echo @@storage; df -h /data 2>/dev/null | tail -n 1",
+}, "; ")
+
+// parseSections tách output dạng "@@key\nvalue..." thành map.
+func parseSections(out string) map[string]string {
+	info := map[string]string{}
+	key := ""
+	var buf []string
+	flush := func() {
+		if key != "" {
+			info[key] = strings.TrimSpace(strings.Join(buf, "\n"))
+		}
+	}
+	for _, line := range strings.Split(strings.ReplaceAll(out, "\r", ""), "\n") {
+		if strings.HasPrefix(line, "@@") {
+			flush()
+			key, buf = strings.TrimPrefix(line, "@@"), nil
+			continue
+		}
+		buf = append(buf, line)
+	}
+	flush()
+	return info
+}
+
+// handleDeviceInfo lấy toàn bộ thông tin trong MỘT lần gọi adb shell thay vì 10 lần
+// (nhanh hơn rõ rệt khi kết nối ADB qua Wi-Fi).
 func handleDeviceInfo(w http.ResponseWriter, r *http.Request) {
 	ctx, c := context.WithTimeout(r.Context(), 35*time.Second)
 	defer c()
-	info := map[string]string{}
-	info["model"] = prop(ctx, "ro.product.model")
-	info["manufacturer"] = prop(ctx, "ro.product.manufacturer")
-	info["android"] = prop(ctx, "ro.build.version.release")
-	info["sdk"] = prop(ctx, "ro.build.version.sdk")
-	info["build"] = prop(ctx, "ro.build.display.id")
-	info["cpu"] = prop(ctx, "ro.board.platform")
-	info["resolution"], _ = runADB(ctx, "shell", "wm", "size")
-	info["density"], _ = runADB(ctx, "shell", "wm", "density")
-	info["memory"], _ = shell(ctx, "head -n 1 /proc/meminfo")
-	info["storage"], _ = shell(ctx, "df -h /data | tail -n 1")
+	out, err := shell(ctx, deviceInfoScript)
+	if err != nil && !strings.Contains(out, "@@model") {
+		jsonErr(w, 500, err)
+		return
+	}
+	info := parseSections(out)
 	activeMu.RLock()
 	info["serial"] = activeDevice
 	activeMu.RUnlock()
@@ -503,7 +599,7 @@ func handleExtractAPK(w http.ResponseWriter, r *http.Request) {
 		jsonErr(w, 404, errors.New("không tìm thấy APK"))
 		return
 	}
-	tmp := filepath.Join(exeDir, "temp", safeFileName(p)+".apk")
+	tmp := filepath.Join(exeDir, "temp", fmt.Sprintf("extract-%d-%s.apk", time.Now().UnixNano(), safeFileName(p)))
 	defer os.Remove(tmp)
 	if _, err = runADB(ctx, "pull", remote, tmp); err != nil {
 		jsonErr(w, 500, err)
@@ -514,7 +610,11 @@ func handleExtractAPK(w http.ResponseWriter, r *http.Request) {
 }
 
 func allowedSD(p string) bool {
-	p = filepath.ToSlash(strings.TrimSpace(p))
+	p = strings.TrimSpace(p)
+	if !strings.HasPrefix(p, "/") || strings.ContainsAny(p, "\x00\n\r") {
+		return false
+	}
+	p = path.Clean(p) // chặn /sdcard/../data
 	return p == "/sdcard" || strings.HasPrefix(p, "/sdcard/") || p == "/storage/emulated/0" || strings.HasPrefix(p, "/storage/emulated/0/")
 }
 func shQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", "'\\''") + "'" }
@@ -531,11 +631,7 @@ func handleFiles(w http.ResponseWriter, r *http.Request) {
 	ctx, c := ctx20(r)
 	defer c()
 	out, err := shell(ctx, script)
-	if err != nil && strings.TrimSpace(out) == "" {
-		jsonErr(w, 500, err)
-		return
-	}
-	var items []fileItem
+	items := []fileItem{}
 	for _, l := range strings.Split(out, "\n") {
 		p := strings.SplitN(l, "|", 3)
 		if len(p) != 3 {
@@ -544,39 +640,30 @@ func handleFiles(w http.ResponseWriter, r *http.Request) {
 		sz, _ := strconv.ParseInt(strings.TrimSpace(p[2]), 10, 64)
 		items = append(items, fileItem{Name: p[1], Path: strings.TrimRight(dir, "/") + "/" + p[1], Dir: p[0] == "D", Size: sz})
 	}
+	// Lỗi adb (mất kết nối, thư mục không tồn tại...) mà không đọc được mục nào → báo lỗi thật.
+	if err != nil && len(items) == 0 {
+		if strings.TrimSpace(out) == "" {
+			jsonErr(w, 500, errors.New("không mở được thư mục "+dir))
+		} else {
+			jsonErr(w, 500, err)
+		}
+		return
+	}
 	jsonOK(w, map[string]any{"path": dir, "items": items})
 }
 func handleFileUpload(w http.ResponseWriter, r *http.Request) {
-	if err := r.ParseMultipartForm(512 << 20); err != nil {
-		jsonErr(w, 400, err)
-		return
-	}
-	f, h, err := r.FormFile("file")
+	tmp, name, fields, err := receiveUpload(r, "file", "upload")
 	if err != nil {
 		jsonErr(w, 400, err)
 		return
 	}
-	defer f.Close()
-	dir := r.FormValue("path")
+	defer os.Remove(tmp)
+	dir := fields["path"]
 	if dir == "" {
 		dir = "/sdcard/Download"
 	}
 	if !allowedSD(dir) {
 		jsonErr(w, 400, errors.New("đường dẫn không hợp lệ"))
-		return
-	}
-	name := safeFileName(h.Filename)
-	tmp := filepath.Join(exeDir, "temp", fmt.Sprintf("upload-%d-%s", time.Now().UnixNano(), name))
-	o, err := os.Create(tmp)
-	if err != nil {
-		jsonErr(w, 500, err)
-		return
-	}
-	_, err = io.Copy(o, f)
-	o.Close()
-	defer os.Remove(tmp)
-	if err != nil {
-		jsonErr(w, 500, err)
 		return
 	}
 	ctx, c := context.WithTimeout(r.Context(), 10*time.Minute)
@@ -788,10 +875,14 @@ func handleScreenText(w http.ResponseWriter, r *http.Request) {
 		jsonErr(w, 400, err)
 		return
 	}
+	if q.Text == "" || len(q.Text) > 1000 || strings.ContainsAny(q.Text, "\x00\n\r") {
+		jsonErr(w, 400, errors.New("nội dung không hợp lệ"))
+		return
+	}
 	text := strings.ReplaceAll(q.Text, " ", "%s")
 	ctx, c := ctx20(r)
 	defer c()
-	out, err := runADB(ctx, "shell", "input", "text", text)
+	out, err := shell(ctx, "input text "+shQuote(text))
 	if err != nil {
 		jsonErr(w, 500, err)
 		return
@@ -989,32 +1080,70 @@ func handleRestartADB(w http.ResponseWriter, r *http.Request) {
 	jsonMsg(w, out)
 }
 
+// receiveUpload ghi thẳng file multipart xuống đĩa (không giữ cả file trong RAM như
+// ParseMultipartForm), phù hợp với XAPK game 1–2 GB. Trả về các field text đi kèm.
+func receiveUpload(r *http.Request, fileField, prefix string) (tmp, name string, fields map[string]string, err error) {
+	mr, err := r.MultipartReader()
+	if err != nil {
+		return "", "", nil, err
+	}
+	fields = map[string]string{}
+	for {
+		part, e := mr.NextPart()
+		if e == io.EOF {
+			break
+		}
+		if e != nil {
+			err = e
+			break
+		}
+		if part.FormName() == fileField && part.FileName() != "" && tmp == "" {
+			name = safeFileName(part.FileName())
+			tmp = filepath.Join(exeDir, "temp", fmt.Sprintf("%s-%d-%s", prefix, time.Now().UnixNano(), name))
+			f, e := os.Create(tmp)
+			if e == nil {
+				_, e = io.Copy(f, part)
+				if ce := f.Close(); e == nil {
+					e = ce
+				}
+			}
+			if e != nil {
+				err = e
+				part.Close()
+				break
+			}
+		} else {
+			b, _ := io.ReadAll(io.LimitReader(part, 64<<10))
+			fields[part.FormName()] = string(b)
+		}
+		part.Close()
+	}
+	if err == nil && tmp == "" {
+		err = errors.New("chưa chọn file")
+	}
+	if err != nil && tmp != "" {
+		_ = os.Remove(tmp)
+		tmp = ""
+	}
+	return tmp, name, fields, err
+}
+
+func formBool(v string) bool { return v == "1" || v == "true" || v == "on" }
+
 func handleInstallUpload(w http.ResponseWriter, r *http.Request) {
-	if err := r.ParseMultipartForm(2 << 30); err != nil {
-		jsonErr(w, 400, err)
+	if !installMu.TryLock() {
+		jsonErr(w, 409, errInstallBusy)
 		return
 	}
-	f, h, err := r.FormFile("apkFile")
+	defer installMu.Unlock()
+	tmp, _, fields, err := receiveUpload(r, "apkFile", "install")
 	if err != nil {
 		jsonErr(w, 400, err)
 		return
 	}
-	defer f.Close()
-	name := safeFileName(h.Filename)
-	tmp := filepath.Join(exeDir, "temp", fmt.Sprintf("install-%d-%s", time.Now().UnixNano(), name))
-	o, err := os.Create(tmp)
-	if err != nil {
-		jsonErr(w, 500, err)
-		return
-	}
-	_, err = io.Copy(o, f)
-	o.Close()
-	defer os.RemoveAll(tmp)
-	if err != nil {
-		jsonErr(w, 500, err)
-		return
-	}
-	msg, err := installPackage(r.Context(), tmp, name)
+	defer os.Remove(tmp)
+	opt := installOptions{Downgrade: formBool(fields["downgrade"]), Grant: formBool(fields["grant"])}
+	msg, err := installPackage(r.Context(), tmp, opt)
 	if err != nil {
 		jsonErr(w, 500, err)
 		return
@@ -1043,11 +1172,19 @@ func handleLocalLibrary(w http.ResponseWriter, r *http.Request) {
 	jsonOK(w, result)
 }
 func handleInstallLocalLibrary(w http.ResponseWriter, r *http.Request) {
-	var q struct{ Folder, FileName string }
+	var q struct {
+		Folder, FileName string
+		Downgrade, Grant bool
+	}
 	if err := decodeJSON(r, &q); err != nil {
 		jsonErr(w, 400, err)
 		return
 	}
+	if !installMu.TryLock() {
+		jsonErr(w, 409, errInstallBusy)
+		return
+	}
+	defer installMu.Unlock()
 	folder := q.Folder
 	if folder == "Thư mục gốc" {
 		folder = ""
@@ -1055,12 +1192,12 @@ func handleInstallLocalLibrary(w http.ResponseWriter, r *http.Request) {
 	name := safeFileName(q.FileName)
 	p := filepath.Join(exeDir, "apks", filepath.Clean(folder), name)
 	root := filepath.Join(exeDir, "apks")
-	rel, _ := filepath.Rel(root, p)
-	if strings.HasPrefix(rel, "..") {
+	rel, err := filepath.Rel(root, p)
+	if err != nil || strings.HasPrefix(rel, "..") {
 		jsonErr(w, 400, errors.New("đường dẫn không hợp lệ"))
 		return
 	}
-	msg, err := installPackage(r.Context(), p, name)
+	msg, err := installPackage(r.Context(), p, installOptions{Downgrade: q.Downgrade, Grant: q.Grant})
 	if err != nil {
 		jsonErr(w, 500, err)
 		return
@@ -1138,7 +1275,9 @@ func handleRemoteDownload(w http.ResponseWriter, r *http.Request) {
 }
 func handleRemoteInstall(w http.ResponseWriter, r *http.Request) {
 	var q struct {
-		ID string `json:"id"`
+		ID        string `json:"id"`
+		Downgrade bool   `json:"downgrade"`
+		Grant     bool   `json:"grant"`
 	}
 	if err := decodeJSON(r, &q); err != nil {
 		jsonErr(w, 400, err)
@@ -1153,13 +1292,18 @@ func handleRemoteInstall(w http.ResponseWriter, r *http.Request) {
 		jsonErr(w, 400, errors.New("ứng dụng chưa có link tải"))
 		return
 	}
-	tmp, name, err := downloadURL(r.Context(), a.URL)
+	if !installMu.TryLock() {
+		jsonErr(w, 409, errInstallBusy)
+		return
+	}
+	defer installMu.Unlock()
+	tmp, _, err := downloadURL(r.Context(), a.URL)
 	if err != nil {
 		jsonErr(w, 500, err)
 		return
 	}
 	defer os.RemoveAll(tmp)
-	msg, err := installPackage(r.Context(), tmp, name)
+	msg, err := installPackage(r.Context(), tmp, installOptions{Downgrade: q.Downgrade, Grant: q.Grant})
 	if err != nil {
 		jsonErr(w, 500, err)
 		return
@@ -1190,7 +1334,7 @@ func handleAdminLogin(w http.ResponseWriter, r *http.Request) {
 		jsonErr(w, 500, err)
 		return
 	}
-	if q.Password != s.AdminPassword {
+	if s.AdminPassword == "" || subtle.ConstantTimeCompare([]byte(q.Password), []byte(s.AdminPassword)) != 1 {
 		jsonErr(w, 401, errors.New("sai mật khẩu admin"))
 		return
 	}
@@ -1344,7 +1488,7 @@ func downloadURL(parent context.Context, raw string) (string, string, error) {
 	ctx, c := context.WithTimeout(parent, 15*time.Minute)
 	defer c()
 	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, raw, nil)
-	req.Header.Set("User-Agent", "GConnect/2.2.4")
+	req.Header.Set("User-Agent", "GConnect/"+appVersion)
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return "", "", err
@@ -1353,8 +1497,14 @@ func downloadURL(parent context.Context, raw string) (string, string, error) {
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return "", "", fmt.Errorf("tải file lỗi HTTP %d", resp.StatusCode)
 	}
-	name := safeFileName(filepath.Base(u.Path))
-	if name == "" || name == "." || !strings.Contains(name, ".") {
+	name := ""
+	if _, params, e := mime.ParseMediaType(resp.Header.Get("Content-Disposition")); e == nil && params["filename"] != "" {
+		name = safeFileName(params["filename"])
+	}
+	if name == "" || name == "file" || !strings.Contains(name, ".") {
+		name = safeFileName(path.Base(resp.Request.URL.Path))
+	}
+	if name == "" || name == "file" || !strings.Contains(name, ".") {
 		name = "download.apk"
 	}
 	tmp := filepath.Join(exeDir, "temp", fmt.Sprintf("remote-%d-%s", time.Now().UnixNano(), name))
@@ -1373,89 +1523,17 @@ func downloadURL(parent context.Context, raw string) (string, string, error) {
 	}
 	return tmp, name, nil
 }
-func installPackage(parent context.Context, p, name string) (string, error) {
-	ext := strings.ToLower(filepath.Ext(name))
-	ctx, c := context.WithTimeout(parent, 15*time.Minute)
-	defer c()
-	if ext == ".xapk" || ext == ".apks" || ext == ".zip" {
-		return installZipPackage(ctx, p)
-	}
-	return runADB(ctx, "install", "-r", p)
-}
-func installZipPackage(ctx context.Context, p string) (string, error) {
-	zr, err := zip.OpenReader(p)
-	if err != nil {
-		return "", err
-	}
-	defer zr.Close()
-	dir := filepath.Join(exeDir, "temp", fmt.Sprintf("xapk-%d", time.Now().UnixNano()))
-	if err = os.MkdirAll(dir, 0755); err != nil {
-		return "", err
-	}
-	defer os.RemoveAll(dir)
-	var apks []string
-	var obbs []struct{ local, remote string }
-	for _, f := range zr.File {
-		name := filepath.ToSlash(f.Name)
-		if strings.Contains(name, "../") || strings.HasPrefix(name, "/") {
-			continue
-		}
-		low := strings.ToLower(name)
-		if !strings.HasSuffix(low, ".apk") && !strings.Contains(low, "android/obb/") {
-			continue
-		}
-		target := filepath.Join(dir, filepath.FromSlash(name))
-		if err = os.MkdirAll(filepath.Dir(target), 0755); err != nil {
-			return "", err
-		}
-		rc, e := f.Open()
-		if e != nil {
-			return "", e
-		}
-		out, e := os.Create(target)
-		if e == nil {
-			_, e = io.Copy(out, rc)
-			out.Close()
-		}
-		rc.Close()
-		if e != nil {
-			return "", e
-		}
-		if strings.HasSuffix(low, ".apk") {
-			apks = append(apks, target)
-		} else if i := strings.Index(strings.ToLower(name), "android/obb/"); i >= 0 {
-			rest := name[i+len("android/obb/"):]
-			obbs = append(obbs, struct{ local, remote string }{target, "/sdcard/Android/obb/" + rest})
-		}
-	}
-	if len(apks) == 0 {
-		return "", errors.New("gói không chứa APK")
-	}
-	args := []string{"install-multiple", "-r"}
-	args = append(args, apks...)
-	msg, err := runADB(ctx, args...)
-	if err != nil {
-		return msg, err
-	}
-	for _, o := range obbs {
-		_, _ = shell(ctx, "mkdir -p "+shQuote(filepath.ToSlash(filepath.Dir(o.remote))))
-		if _, e := runADB(ctx, "push", o.local, o.remote); e != nil {
-			return msg + "\nCài APK thành công nhưng copy OBB lỗi: " + e.Error(), e
-		}
-	}
-	return msg, nil
-}
 func safeFileName(s string) string {
-	s = filepath.Base(strings.ReplaceAll(s, "\\", "/"))
-	s = regexp.MustCompile(`[^A-Za-z0-9._()\- ]+`).ReplaceAllString(s, "_")
-	if s == "" || s == "." {
+	s = path.Base(strings.ReplaceAll(s, "\\", "/"))
+	s = unsafeNameRE.ReplaceAllString(s, "_")
+	if s == "" || s == "." || s == ".." || s == "/" {
 		return "file"
 	}
 	return s
 }
 func slug(s string) string {
 	s = strings.ToLower(strings.TrimSpace(s))
-	s = regexp.MustCompile(`[^a-z0-9]+`).ReplaceAllString(s, "-")
+	s = slugRE.ReplaceAllString(s, "-")
 	s = strings.Trim(s, "-")
 	if s == "" {
 		s = "app"

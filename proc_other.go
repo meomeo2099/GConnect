@@ -9,4 +9,4 @@ func prepareHiddenCommand(cmd *exec.Cmd) {}
 func setConsoleTitle(title string) {}
 
 func installConsoleCloseHandler(cleanup func()) {}
-func forceKillBundledADB(paths []string) {}
+func forceKillBundledADB(paths []string)        {}

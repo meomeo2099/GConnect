@@ -22,7 +22,6 @@ func prepareHiddenCommand(cmd *exec.Cmd) {
 	}
 }
 
-
 func setConsoleTitle(title string) {
 	kernel32 := syscall.NewLazyDLL("kernel32.dll")
 	proc := kernel32.NewProc("SetConsoleTitleW")
@@ -32,7 +31,6 @@ func setConsoleTitle(title string) {
 	}
 	_, _, _ = proc.Call(uintptr(unsafe.Pointer(ptr)))
 }
-
 
 var consoleCtrlHandler uintptr
 

@@ -1,4 +1,4 @@
-# GConnect v2.2.4
+# GConnect v2.3.0
 
 GConnect là công cụ ADB dành cho màn hình Android trên xe Geely. Bản v2 sử dụng backend Go để có thể build thành `GConnect.exe` độc lập, không cần cài Node.js.
 
@@ -143,3 +143,43 @@ Backend Node.js gốc được giữ trong `legacy/` và branch `stable-original
 - Sửa dấu ngoặc sai trong hàm điều hướng `go(id)` khiến toàn bộ menu bên trái không hoạt động.
 - GitHub Actions kiểm tra cú pháp JavaScript trong `public/index.html` bằng `node --check` trước khi build EXE.
 - Vẫn giữ smoke test Windows cho GConnect + ADB startup/API/cleanup.
+
+
+## Cập nhật v2.3.0 — tối ưu cài APK/XAPK cho xe
+
+**Cài đặt APK/XAPK/APKS**
+
+- Nhận dạng gói theo nội dung file, không theo đuôi: file tải về bị đặt tên sai (VD `download.apk` nhưng thực chất là XAPK) vẫn cài đúng.
+- Gói split chỉ cài split CPU phù hợp nhất với xe (arm64-v8a / armeabi-v7a…), bỏ split x86/mips thừa. Gói `.apks` của bundletool bỏ qua thư mục `standalones/`.
+- Upload ghi thẳng xuống đĩa thay vì giữ cả file trong RAM (trước đây XAPK 1–2 GB có thể chiếm 2 GB RAM).
+- Nếu `adb install` / `install-multiple` lỗi do ROM đầu xe, tự thử lại bằng chế độ tương thích (`--no-streaming`, hoặc `pm install-create/write/commit`).
+- Báo lỗi cài đặt bằng tiếng Việt kèm cách khắc phục (sai chữ ký, hạ phiên bản, thiếu bộ nhớ, sai CPU, Android quá cũ…).
+- Tùy chọn **Cho phép hạ phiên bản** (`-d`) và **Cấp sẵn mọi quyền** (`-g`); mặc định thêm `-t` để cài được bản test.
+- Thanh tiến trình upload, kéo thả file, chống bấm cài hai gói cùng lúc.
+- Mục **Kho ứng dụng** hiển thị các file trong thư mục `apks/` để cài không cần Internet.
+- Lấy đúng tên file từ `Content-Disposition` khi tải từ link.
+- Tự dọn thư mục `temp/` khi khởi động.
+
+**Sửa lỗi**
+
+- `adb shell` gửi lệnh sai (`sh -c` bị tách từ), làm File Manager, ADB Terminal (lệnh có tham số), xóa/tạo thư mục và một phần Thông tin thiết bị chạy sai.
+- File Manager báo thành công khi adb lỗi; danh sách thiết bị nhận nhầm dòng thông báo của adb là thiết bị.
+- `adb connect`/`adb pair` thất bại vẫn báo thành công; thêm hướng dẫn khi xe chưa bấm “Cho phép gỡ lỗi”.
+- Thiết bị đã rút vẫn được giữ làm thiết bị đang chọn.
+- Mở GConnect lần thứ hai chỉ mở lại trình duyệt, không đụng tới bản đang chạy.
+
+**Bảo mật**
+
+- Chặn trang web khác gọi API của GConnect (kiểm tra Host, Origin, Sec-Fetch-Site). Trước đây một trang web bất kỳ có thể gửi lệnh shell hoặc cài APK lên xe khi GConnect đang mở.
+- Các API thay đổi trạng thái chỉ nhận POST; chặn đường dẫn kiểu `/sdcard/../data`; chống zip-slip khi giải nén XAPK; `input text` được quote an toàn.
+
+**Giao diện**
+
+- Không còn phụ thuộc `cdn.tailwindcss.com`: CSS dựng sẵn tại `public/app.css`, dùng được khi máy tính chỉ nối Wi-Fi của xe (không có Internet).
+- Thông tin thiết bị lấy trong 1 lần gọi adb thay vì 10 lần (nhanh hơn khi dùng ADB Wi-Fi); bỏ dữ liệu giả ở trang Tổng quan.
+
+Khi sửa class Tailwind trong `public/index.html`, tạo lại CSS:
+
+```bash
+npx tailwindcss@3.4.17 -i tailwind.in.css -o public/app.css --content public/index.html --minify
+```

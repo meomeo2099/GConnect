@@ -3,8 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>GConnect - ADB Tools for Geely (Demo UI)</title>
-  <script src="https://cdn.tailwindcss.com"></script>
+  <title>GConnect - ADB Tools for Geely</title>
+  <!-- CSS Tailwind dựng sẵn, chạy được khi máy tính không có Internet (VD: chỉ nối Wi-Fi của xe). -->
+  <link rel="stylesheet" href="/app.css" />
   <style>
     :root{--blue:#1677ff;--nav:#121d2a;--nav2:#0e1722}
     *{box-sizing:border-box}
@@ -22,7 +23,8 @@
     .app-icon{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;color:white;font-weight:800;box-shadow:0 6px 16px rgba(0,0,0,.25)}
     .terminal{background:#0a0f14;color:#8df4b2;font-family:Consolas,monospace}
     .logline{font-family:Consolas,monospace}
-    .toast{position:fixed;right:22px;bottom:22px;z-index:80;transform:translateY(20px);opacity:0;pointer-events:none;transition:.25s ease}
+    .toast{position:fixed;right:22px;bottom:22px;z-index:80;max-width:min(520px,calc(100vw - 44px));white-space:pre-line;transform:translateY(20px);opacity:0;pointer-events:none;transition:.25s ease}
+    .dropzone.drag{border-color:#1677ff;background:#eef5ff}
     .toast.show{transform:translateY(0);opacity:1}
     .section{display:none}.section.active{display:block}
     .pill{border:1px solid #dce4ec;background:#f8fafc}.pill.active{background:#1677ff;color:#fff;border-color:#1677ff}
@@ -52,7 +54,7 @@
     </nav>
     <div class="mt-auto p-4 text-xs text-slate-400 border-t border-white/10">
       <button onclick="quitGConnect()" class="w-full mb-3 px-4 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-black text-sm">⏻ Thoát GConnect</button>
-      <div class="font-semibold text-slate-200">GConnect v2.2.4 • scrcpy</div>
+      <div class="font-semibold text-slate-200">GConnect v2.3.0 • scrcpy</div>
       <div class="mt-1">Made with ❤️ by THT</div>
     </div>
   </aside>
@@ -105,14 +107,14 @@
               <button class="conn-tab pill px-4 py-2 rounded-lg text-sm flex-1" data-mode="pair">Pairing</button>
             </div>
             <div id="conn-fields" class="grid grid-cols-[1fr_120px] gap-3">
-              <div><label class="text-xs text-slate-500">IP thiết bị</label><input id="ip" value="192.168.1.120" class="w-full border rounded-lg px-3 py-2 mt-1" /></div>
+              <div><label class="text-xs text-slate-500">IP thiết bị</label><input id="ip" placeholder="192.168.1.120" class="w-full border rounded-lg px-3 py-2 mt-1" /></div>
               <div><label class="text-xs text-slate-500">Port</label><input id="port" value="5555" class="w-full border rounded-lg px-3 py-2 mt-1" /></div>
             </div>
             <div class="grid grid-cols-2 gap-3 mt-3">
               <button onclick="demoConnect()" class="bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg py-2.5">🔗 Kết nối</button>
               <button onclick="demoDisconnect()" class="bg-slate-100 hover:bg-slate-200 font-bold rounded-lg py-2.5 border">↻ Ngắt kết nối</button>
             </div>
-            <div id="connect-result" class="mt-3 bg-green-50 border border-green-200 rounded-xl p-3 text-green-700 text-sm font-semibold">✅ Đã kết nối thành công! 192.168.1.120:5555</div>
+            <div id="connect-result" class="mt-3 bg-green-50 border border-green-200 rounded-xl p-3 text-green-700 text-sm font-semibold hidden"></div>
           </div>
 
           <div class="card p-4">
@@ -123,9 +125,9 @@
 
         <div class="space-y-4">
           <div class="card p-4">
-            <div class="flex justify-between items-center mb-3"><div class="font-black text-lg">▣ Màn hình thiết bị</div><div class="text-xs text-slate-500">FPS: 24 &nbsp; • &nbsp; 1920×1080 &nbsp; • &nbsp; 68ms</div></div>
+            <div class="flex justify-between items-center mb-3"><div class="font-black text-lg">▣ Màn hình thiết bị</div><button onclick="startOverviewScreen()" class="text-xs text-slate-500 font-semibold">📷 Chụp lại</button></div>
             <div class="fake-screen rounded-xl h-[330px] border border-slate-800 text-white relative overflow-hidden flex items-center justify-center">
-              <img id="overviewScreenImg" alt="Màn hình thiết bị" class="max-w-full max-h-full object-contain hidden" />
+              <img id="overviewScreenImg" alt="Màn hình thiết bị" class="max-w-full max-h-full object-contain hidden" onerror="this.classList.add('hidden');document.getElementById('overviewScreenPlaceholder').classList.remove('hidden')" />
               <div id="overviewScreenPlaceholder" class="text-center"><div class="text-6xl">🚙</div><div class="mt-3 font-bold">Kết nối ADB để xem màn hình</div></div>
             </div>
             <div class="grid grid-cols-6 gap-2 mt-3 text-sm">
@@ -147,12 +149,7 @@
 
           <div class="card overflow-hidden">
             <div class="px-4 py-3 border-b font-black flex justify-between">Console Log <button onclick="clearLog()" class="text-xs text-slate-500 font-semibold">Xóa log</button></div>
-            <div id="console" class="terminal h-[150px] overflow-auto p-4 text-xs leading-6">
-              <div>[10:24:15] Đang kiểm tra thiết bị...</div>
-              <div>[10:24:16] Đã tìm thấy 1 thiết bị</div>
-              <div>[10:24:16] 192.168.1.120:5555 &nbsp;&nbsp; device</div>
-              <div class="text-green-400">[10:24:18] Kết nối thành công!</div>
-            </div>
+            <div id="console" class="terminal h-[150px] overflow-auto p-4 text-xs leading-6"></div>
           </div>
         </div>
       </div>
@@ -216,7 +213,25 @@
     <!-- APPS -->
     <section id="apps" class="section">
       <div class="card p-5">
-        <div class="flex flex-wrap gap-3 justify-between items-center mb-4"><div><div class="font-black text-xl">Quản lý ứng dụng</div><div class="text-sm text-slate-500">Ứng dụng trên thiết bị + cài APK/XAPK bên ngoài</div></div><div class="flex gap-2 flex-wrap"><select id="appType" onchange="loadApps().catch(()=>{})" class="border rounded-lg px-3 py-2"><option value="user">User Apps</option><option value="system">System Apps</option><option value="disabled">Disabled</option><option value="all">Tất cả</option></select><input id="appSearch" oninput="filterApps()" class="border rounded-lg px-3 py-2" placeholder="Tìm package..."><button onclick="refreshAppsUI(this)" class="px-4 py-2 border rounded-lg">↻ Làm mới</button><label class="px-4 py-2 bg-blue-600 text-white rounded-lg font-bold cursor-pointer">+ Cài APK/XAPK<input id="apkInstallInput" type="file" accept=".apk,.xapk,.apks,.zip" class="hidden" onchange="installExternalAPK(this.files[0])"></label></div></div>
+        <div class="flex flex-wrap gap-3 justify-between items-center mb-4"><div><div class="font-black text-xl">Quản lý ứng dụng</div><div class="text-sm text-slate-500">Ứng dụng trên thiết bị + cài APK/XAPK bên ngoài</div></div><div class="flex gap-2 flex-wrap"><select id="appType" onchange="loadApps().catch(()=>{})" class="border rounded-lg px-3 py-2"><option value="user">User Apps</option><option value="system">System Apps</option><option value="disabled">Disabled</option><option value="all">Tất cả</option></select><input id="appSearch" oninput="filterApps()" class="border rounded-lg px-3 py-2" placeholder="Tìm package..."><button onclick="refreshAppsUI(this)" class="px-4 py-2 border rounded-lg">↻ Làm mới</button></div></div>
+        <div id="installBox" class="dropzone border-2 border-dashed border-slate-300 rounded-xl p-4 mb-4 bg-slate-50 transition">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div class="font-black">📦 Cài APK / XAPK / APKS lên xe</div>
+              <div class="text-xs text-slate-500 mt-1">Kéo thả file vào đây hoặc bấm chọn file. Tự nhận dạng gói split, chọn đúng CPU của xe và copy OBB.</div>
+            </div>
+            <label id="apkPickBtn" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-bold cursor-pointer">+ Chọn file<input id="apkInstallInput" type="file" accept=".apk,.xapk,.apks,.zip" class="hidden" onchange="installExternalAPK(this.files[0])"></label>
+          </div>
+          <div class="flex flex-wrap gap-4 mt-3 text-sm">
+            <label class="flex items-center gap-2"><input id="optDowngrade" type="checkbox"> Cho phép hạ phiên bản</label>
+            <label class="flex items-center gap-2"><input id="optGrant" type="checkbox"> Cấp sẵn mọi quyền</label>
+          </div>
+          <div id="installProgress" class="hidden mt-3">
+            <div class="flex justify-between text-xs font-semibold mb-1"><span id="installStage">Đang tải lên...</span><span id="installPct"></span></div>
+            <div class="h-2.5 bg-slate-200 rounded-full overflow-hidden"><div id="installBar" class="h-full bg-blue-600 transition-all" style="width:0%"></div></div>
+          </div>
+          <div id="installResult" class="hidden mt-3 rounded-lg p-3 text-sm whitespace-pre-line"></div>
+        </div>
         <div id="appList" class="space-y-3"></div>
       </div>
     </section>
@@ -293,6 +308,16 @@
 
         <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4" id="libraryGrid"></div>
       </div>
+      <div class="card p-5">
+        <div class="flex flex-wrap justify-between gap-3 mb-3">
+          <div>
+            <div class="font-black text-xl">APK có sẵn trên máy tính</div>
+            <div class="text-sm text-slate-500">Đặt file APK/XAPK/APKS vào thư mục <b>apks</b> cạnh GConnect.exe để cài không cần Internet.</div>
+          </div>
+          <button onclick="runRefresh(this,loadLocalLibrary,'Đã làm mới thư mục apks')" class="border rounded-lg px-4 py-2 h-fit">↻ Làm mới</button>
+        </div>
+        <div id="localLibrary" class="space-y-2 text-sm"></div>
+      </div>
     </section>
   </main>
 </div>
@@ -306,11 +331,11 @@ let currentConn='wifi', apps=[], filteredApps=[], currentPath='/sdcard/Download'
 function now(){return new Date().toLocaleTimeString('vi-VN',{hour12:false})}
 function addLog(msg,color=''){const c=document.getElementById('console'); if(!c)return; c.insertAdjacentHTML('beforeend',`<div class="${color}">[${now()}] ${escapeHtml(String(msg))}</div>`); c.scrollTop=c.scrollHeight}
 function clearLog(){document.getElementById('console').innerHTML=''}
-function demoMsg(m){const t=document.getElementById('toast');t.textContent=m;t.classList.add('show');clearTimeout(window.__tt);window.__tt=setTimeout(()=>t.classList.remove('show'),2500)}
+function demoMsg(m,ms){const t=document.getElementById('toast');t.textContent=m;t.classList.add('show');clearTimeout(window.__tt);window.__tt=setTimeout(()=>t.classList.remove('show'),ms||(/^Lỗi|lỗi|→/.test(m)?7000:2500))}
 function escapeHtml(s=''){return String(s).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[m]))}
 async function api(path,opt={}){const res=await fetch(path,{cache:'no-store',...opt});let data;try{data=await res.json()}catch{throw new Error(`HTTP ${res.status}`)};if(!res.ok||data.success===false)throw new Error(data.message||`HTTP ${res.status}`);return data}
 async function post(path,obj,headers={}){return api(path,{method:'POST',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(obj)})}
-function go(id){document.querySelectorAll('.section').forEach(s=>s.classList.remove('active'));document.getElementById(id).classList.add('active');document.querySelectorAll('.nav-btn').forEach(b=>b.classList.toggle('active',b.dataset.target===id));window.scrollTo({top:0,behavior:'smooth'});if(id==='apps')loadApps().catch(()=>{});if(id==='files')loadFiles().catch(()=>{});if(id==='device')loadDeviceInfo().catch(()=>{});if(id==='library')loadLibrary().catch(()=>{});if(id==='screen')refreshScrcpyStatus().catch(()=>{})}
+function go(id){document.querySelectorAll('.section').forEach(s=>s.classList.remove('active'));document.getElementById(id).classList.add('active');document.querySelectorAll('.nav-btn').forEach(b=>b.classList.toggle('active',b.dataset.target===id));window.scrollTo({top:0,behavior:'smooth'});if(id==='apps')loadApps().catch(()=>{});if(id==='files')loadFiles().catch(()=>{});if(id==='device')loadDeviceInfo().catch(()=>{});if(id==='library'){loadLibrary().catch(()=>{});loadLocalLibrary().catch(()=>{})}if(id==='screen')refreshScrcpyStatus().catch(()=>{})}
 document.querySelectorAll('.nav-btn').forEach(btn=>btn.addEventListener('click',()=>go(btn.dataset.target)));
 document.querySelectorAll('.conn-tab').forEach(btn=>btn.addEventListener('click',()=>setConnMode(btn.dataset.mode,btn)));
 
@@ -335,23 +360,43 @@ function refreshLogcatUI(btn){return runRefresh(btn,()=>refreshLogcat(),'Đã l�
 function refreshScrcpyStatusUI(btn){return runRefresh(btn,()=>refreshScrcpyStatus(),'Đã cập nhật trạng thái scrcpy')}
 
 function setConnMode(mode,btn){currentConn=mode;document.querySelectorAll('.conn-tab').forEach(b=>b.classList.remove('active'));btn.classList.add('active');const el=document.getElementById('conn-fields');if(mode==='usb')el.innerHTML='<div class="col-span-2 text-sm bg-slate-50 border rounded-lg p-3">Cắm cáp USB rồi bấm Kết nối để quét và chọn thiết bị.</div>';if(mode==='wifi')el.innerHTML='<div><label class="text-xs text-slate-500">IP thiết bị</label><input id="ip" class="w-full border rounded-lg px-3 py-2 mt-1" placeholder="192.168.1.120"></div><div><label class="text-xs text-slate-500">Port</label><input id="port" value="5555" class="w-full border rounded-lg px-3 py-2 mt-1"></div>';if(mode==='pair')el.innerHTML='<div><label class="text-xs text-slate-500">IP thiết bị</label><input id="ip" class="w-full border rounded-lg px-3 py-2 mt-1" placeholder="192.168.1.120"></div><div><label class="text-xs text-slate-500">Pair Port / Code</label><div class="flex gap-1"><input id="port" class="w-1/2 border rounded-lg px-2 py-2 mt-1" placeholder="37125"><input id="pairCodeQuick" class="w-1/2 border rounded-lg px-2 py-2 mt-1" placeholder="123456"></div></div>'}
-async function demoConnect(){try{if(currentConn==='usb'){await refreshDevices();return}const ip=document.getElementById('ip')?.value.trim(),port=document.getElementById('port')?.value.trim();if(currentConn==='pair'){const code=document.getElementById('pairCodeQuick')?.value.trim();const r=await post('/api/pair',{IP:ip,Port:port,Code:code});addLog(r.message||'Pair thành công','text-green-400');demoMsg('Ghép đôi thành công');return}const r=await post('/api/connect',{IP:ip,Port:port});addLog(r.message||'Kết nối thành công','text-green-400');document.getElementById('connect-result').textContent='✅ '+(r.message||'Kết nối thành công');await refreshDevices();await loadDeviceInfo();startOverviewScreen()}catch(e){addLog(e.message,'text-red-400');demoMsg('Lỗi: '+e.message)}}
-async function demoDisconnect(){try{const r=await api('/api/disconnect-all');addLog(r.message||'Đã ngắt','text-amber-300');setOffline();demoMsg('Đã ngắt toàn bộ ADB')}catch(e){demoMsg(e.message)}}
+async function demoConnect(){try{if(currentConn==='usb'){await refreshDevices();return}const ip=document.getElementById('ip')?.value.trim(),port=document.getElementById('port')?.value.trim();if(currentConn==='pair'){const code=document.getElementById('pairCodeQuick')?.value.trim();const r=await post('/api/pair',{IP:ip,Port:port,Code:code});addLog(r.message||'Pair thành công','text-green-400');demoMsg('Ghép đôi thành công');return}const r=await post('/api/connect',{IP:ip,Port:port});addLog(r.message||'Kết nối thành công','text-green-400');const cr=document.getElementById('connect-result');cr.textContent='✅ '+(r.message||'Kết nối thành công');cr.classList.remove('hidden');await refreshDevices();await loadDeviceInfo();startOverviewScreen()}catch(e){addLog(e.message,'text-red-400');demoMsg('Lỗi: '+e.message)}}
+async function demoDisconnect(){try{const r=await post('/api/disconnect-all',{});addLog(r.message||'Đã ngắt','text-amber-300');setOffline();document.getElementById('connect-result').classList.add('hidden');demoMsg('Đã ngắt toàn bộ ADB')}catch(e){demoMsg(e.message)}}
 async function connectWifi(){try{const r=await post('/api/connect',{IP:document.getElementById('wifiIp').value.trim(),Port:document.getElementById('wifiPort').value.trim()});demoMsg(r.message||'Đã kết nối');await refreshDevices();await loadDeviceInfo()}catch(e){demoMsg(e.message)}}
 async function pairWifi(){try{const r=await post('/api/pair',{IP:document.getElementById('pairIp').value.trim(),Port:document.getElementById('pairPort').value.trim(),Code:document.getElementById('pairCode').value.trim()});demoMsg(r.message||'Ghép đôi thành công')}catch(e){demoMsg(e.message)}}
-async function refreshDevices(){try{const r=await api('/api/devices?_='+Date.now()),d=r.data.devices||[],active=r.data.active||'';const box=document.getElementById('devicePicker');if(box)box.innerHTML=d.length?d.map(x=>`<button onclick="selectDevice('${escapeHtml(x.serial)}')" class="w-full text-left border rounded-lg px-3 py-2 ${x.serial===active?'bg-green-50 border-green-300':''}"><b>${escapeHtml(x.serial)}</b><div class="text-xs text-slate-500">${escapeHtml(x.state)} ${escapeHtml(x.detail||'')}</div></button>`).join(''):'<div class="text-sm text-slate-500">Không tìm thấy thiết bị.</div>';if(active){setOnline(active)}else if(d.length===1){await selectDevice(d[0].serial)}return d}catch(e){addLog(e.message,'text-red-400');throw e}}
+async function refreshDevices(){try{const r=await api('/api/devices?_='+Date.now()),d=r.data.devices||[],active=r.data.active||'';const box=document.getElementById('devicePicker');if(box)box.innerHTML=d.length?d.map(x=>`<button onclick="selectDevice('${escapeHtml(jsq(x.serial))}')" class="w-full text-left border rounded-lg px-3 py-2 ${x.serial===active?'bg-green-50 border-green-300':''}"><b>${escapeHtml(x.serial)}</b><div class="text-xs text-slate-500">${escapeHtml(x.state)} ${escapeHtml(x.detail||'')}</div></button>`).join(''):'<div class="text-sm text-slate-500">Không tìm thấy thiết bị.</div>';if(active){setOnline(active)}else if(d.length===1){await selectDevice(d[0].serial)}return d}catch(e){addLog(e.message,'text-red-400');throw e}}
 async function selectDevice(serial){try{await post('/api/device/select',{serial});setOnline(serial);demoMsg('Đã chọn '+serial);await loadDeviceInfo();startOverviewScreen()}catch(e){demoMsg(e.message)}}
 function setOnline(serial){document.getElementById('statusSerial').textContent=serial;document.getElementById('statusLamp').className='w-10 h-10 rounded-full bg-green-500';document.getElementById('statusState').className='font-bold text-green-600 flex items-center gap-2';document.getElementById('statusState').textContent='● Online'}
 function setOffline(){document.getElementById('statusSerial').textContent='Chưa kết nối';document.getElementById('statusLamp').className='w-10 h-10 rounded-full bg-slate-400';document.getElementById('statusState').className='font-bold text-slate-500 flex items-center gap-2';document.getElementById('statusState').textContent='● Offline'}
 
-async function loadDeviceInfo(){try{const r=await api('/api/device-info'),d=r.data||{};if(d.serial)setOnline(d.serial);document.getElementById('statusModel').textContent='🚙 '+(d.model||'--');document.getElementById('statusAndroid').textContent='🤖 Android '+(d.android||'--');document.getElementById('statusResolution').textContent='🖥 '+String(d.resolution||'--').replace('Physical size:','').trim();const rows=[['Model',d.model],['Hãng',d.manufacturer],['Android',d.android],['SDK',d.sdk],['CPU/Platform',d.cpu],['RAM',d.memory],['Bộ nhớ',d.storage],['Độ phân giải',d.resolution],['Mật độ',d.density],['Build',d.build],['ADB',d.serial]];const h=rows.map(x=>`<div class="flex justify-between gap-3 border-b pb-2"><span class="text-slate-500">${escapeHtml(x[0])}</span><b class="text-right break-all">${escapeHtml(x[1]||'--')}</b></div>`).join('');document.getElementById('deviceInfo').innerHTML=h;document.getElementById('overviewDeviceInfo').innerHTML=h;document.getElementById('adbInfo').innerHTML=`<div class="flex justify-between border-b pb-2"><span class="text-slate-500">Serial</span><b>${escapeHtml(d.serial||'--')}</b></div><div class="flex justify-between"><span class="text-slate-500">Trạng thái</span><b class="text-green-600">device</b></div>`;return d}catch(e){addLog('Device info: '+e.message,'text-red-400');throw e}}
+async function loadDeviceInfo(){try{const r=await api('/api/device-info'),d=r.data||{};if(d.serial)setOnline(d.serial);document.getElementById('statusModel').textContent='🚙 '+(d.model||'--');document.getElementById('statusAndroid').textContent='🤖 Android '+(d.android||'--');document.getElementById('statusResolution').textContent='🖥 '+String(d.resolution||'--').replace('Physical size:','').trim();const rows=[['Model',d.model],['Hãng',d.manufacturer],['Android',d.android],['SDK',d.sdk],['CPU/Platform',d.cpu],['CPU ABI',d.abi],['RAM',d.memory],['Bộ nhớ',d.storage],['Độ phân giải',d.resolution],['Mật độ',d.density],['Build',d.build],['ADB',d.serial]];const h=rows.map(x=>`<div class="flex justify-between gap-3 border-b pb-2"><span class="text-slate-500">${escapeHtml(x[0])}</span><b class="text-right break-all">${escapeHtml(x[1]||'--')}</b></div>`).join('');document.getElementById('deviceInfo').innerHTML=h;document.getElementById('overviewDeviceInfo').innerHTML=h;document.getElementById('adbInfo').innerHTML=`<div class="flex justify-between border-b pb-2"><span class="text-slate-500">Serial</span><b>${escapeHtml(d.serial||'--')}</b></div><div class="flex justify-between"><span class="text-slate-500">Trạng thái</span><b class="text-green-600">device</b></div>`;return d}catch(e){addLog('Device info: '+e.message,'text-red-400');throw e}}
 
 async function loadApps(){try{const type=document.getElementById('appType')?.value||'user',r=await api('/api/apps?type='+encodeURIComponent(type)+'&_='+Date.now());apps=(r.data||[]).map(p=>({pkg:p}));filterApps();return apps}catch(e){document.getElementById('appList').innerHTML=`<div class="text-red-600">${escapeHtml(e.message)}</div>`;throw e}}
 function filterApps(){const q=(document.getElementById('appSearch')?.value||'').toLowerCase();filteredApps=apps.filter(a=>a.pkg.toLowerCase().includes(q));renderApps()}
 function renderApps(){document.getElementById('appList').innerHTML=filteredApps.length?filteredApps.map(a=>`<div class="border rounded-xl p-4 flex flex-wrap gap-3 items-center justify-between"><div><div class="font-bold">${escapeHtml(a.pkg)}</div><div class="text-xs text-slate-500">Android package</div></div><div class="flex flex-wrap gap-2 text-xs"><button onclick="appAct('${a.pkg}','start')" class="px-3 py-2 bg-green-50 text-green-700 rounded-lg">Mở</button><button onclick="appAct('${a.pkg}','stop')" class="px-3 py-2 bg-amber-50 text-amber-700 rounded-lg">Dừng</button><button onclick="appAct('${a.pkg}','clear')" class="px-3 py-2 bg-slate-100 rounded-lg">Clear Data</button><button onclick="extractAPK('${a.pkg}')" class="px-3 py-2 bg-blue-50 text-blue-700 rounded-lg">APK ↓</button><button onclick="appAct('${a.pkg}','disable')" class="px-3 py-2 bg-purple-50 text-purple-700 rounded-lg">Disable</button><button onclick="appAct('${a.pkg}','enable')" class="px-3 py-2 bg-cyan-50 text-cyan-700 rounded-lg">Enable</button><button onclick="appAct('${a.pkg}','uninstall')" class="px-3 py-2 bg-red-50 text-red-700 rounded-lg">Gỡ</button></div></div>`).join(''):'<div class="text-slate-500">Không có ứng dụng phù hợp.</div>'}
 async function appAct(pkg,action){if((action==='clear'||action==='uninstall'||action==='disable')&&!confirm(`${action} ${pkg}?`))return;try{const r=await post('/api/apps/action',{Package:pkg,Action:action});demoMsg(r.message||'Hoàn tất');addLog(`${action}: ${pkg}`);await loadApps()}catch(e){demoMsg(e.message)}}
 function extractAPK(pkg){window.location='/api/apps/extract?package='+encodeURIComponent(pkg)}
-async function installExternalAPK(file){if(!file)return;const fd=new FormData();fd.append('apkFile',file);demoMsg('Đang cài '+file.name+'...');try{const r=await api('/api/install-apk',{method:'POST',body:fd});demoMsg(r.message||'Cài đặt thành công');addLog('Cài '+file.name,'text-green-400');await loadApps()}catch(e){demoMsg('Lỗi: '+e.message)}finally{document.getElementById('apkInstallInput').value=''}}
+let installing=false;
+function installOpts(){return{downgrade:!!document.getElementById('optDowngrade')?.checked,grant:!!document.getElementById('optGrant')?.checked}}
+function setInstallUI(stage,pct){const box=document.getElementById('installProgress');box.classList.remove('hidden');document.getElementById('installStage').textContent=stage;document.getElementById('installPct').textContent=pct==null?'':pct+'%';const bar=document.getElementById('installBar');bar.style.width=(pct==null?100:pct)+'%';bar.classList.toggle('animate-pulse',pct==null)}
+function showInstallResult(ok,msg){document.getElementById('installProgress').classList.add('hidden');const el=document.getElementById('installResult');el.className='mt-3 rounded-lg p-3 text-sm whitespace-pre-line '+(ok?'bg-green-50 border border-green-200 text-green-800':'bg-red-50 border border-red-200 text-red-700');el.textContent=(ok?'✅ ':'❌ ')+msg}
+// Tải file lên bằng XHR để có % tiến trình (fetch không báo tiến trình upload).
+function uploadWithProgress(url,fd,onProgress,onUploaded){return new Promise((resolve,reject)=>{const x=new XMLHttpRequest();x.open('POST',url);x.upload.onprogress=e=>{if(e.lengthComputable)onProgress(Math.round(e.loaded*100/e.total))};x.upload.onload=()=>onUploaded&&onUploaded();x.onload=()=>{let d;try{d=JSON.parse(x.responseText)}catch{return reject(new Error('HTTP '+x.status))}if(x.status>=400||d.success===false)return reject(new Error(d.message||('HTTP '+x.status)));resolve(d)};x.onerror=()=>reject(new Error('Mất kết nối tới GConnect'));x.send(fd)})}
+async function installExternalAPK(file){
+  if(!file)return;
+  if(installing){demoMsg('Đang cài một gói khác, vui lòng đợi');return}
+  if(!/\.(apk|xapk|apks|zip)$/i.test(file.name)){demoMsg('Chỉ hỗ trợ file .apk, .xapk, .apks, .zip');return}
+  installing=true;document.getElementById('apkPickBtn').classList.add('opacity-60','pointer-events-none');document.getElementById('installResult').classList.add('hidden');
+  const o=installOpts(),fd=new FormData();fd.append('downgrade',o.downgrade?'1':'0');fd.append('grant',o.grant?'1':'0');fd.append('apkFile',file);
+  addLog('Bắt đầu cài '+file.name+' ('+fmtSize(file.size)+')');
+  try{
+    setInstallUI('Đang tải lên '+file.name,0);
+    const r=await uploadWithProgress('/api/install-apk',fd,p=>setInstallUI('Đang tải lên '+file.name,p),()=>setInstallUI('Đang cài lên xe... (file lớn có thể mất vài phút)',null));
+    showInstallResult(true,(r.message||'Cài đặt thành công'));demoMsg('Đã cài '+file.name);addLog('Cài xong '+file.name,'text-green-400');loadApps().catch(()=>{})
+  }catch(e){showInstallResult(false,e.message);addLog('Lỗi cài '+file.name+': '+e.message,'text-red-400')}
+  finally{installing=false;document.getElementById('apkPickBtn').classList.remove('opacity-60','pointer-events-none');document.getElementById('apkInstallInput').value=''}
+}
+(function(){const z=document.getElementById('installBox');if(!z)return;['dragenter','dragover'].forEach(ev=>z.addEventListener(ev,e=>{e.preventDefault();z.classList.add('drag')}));['dragleave','drop'].forEach(ev=>z.addEventListener(ev,e=>{e.preventDefault();z.classList.remove('drag')}));z.addEventListener('drop',e=>{const f=e.dataTransfer?.files?.[0];if(f)installExternalAPK(f)})})();
 
 function fmtSize(n){n=Number(n||0);if(n<1024)return n+' B';if(n<1048576)return (n/1024).toFixed(1)+' KB';return (n/1048576).toFixed(1)+' MB'}
 async function loadFiles(path=currentPath){currentPath=path;document.getElementById('currentPathLabel').textContent=currentPath;try{const r=await api('/api/files?path='+encodeURIComponent(currentPath)+'&_='+Date.now()),items=r.data.items||[];document.getElementById('fileRows').innerHTML=items.length?items.map(f=>`<div class="grid grid-cols-[1fr_120px_160px] px-4 py-3 border-t items-center text-sm"><div class="truncate">${f.dir?'📁':'📄'} <button class="font-bold ${f.dir?'text-blue-700':''}" onclick="${f.dir?`loadFiles('${jsq(f.path)}')`:'void(0)'}">${escapeHtml(f.name)}</button></div><div class="text-slate-500">${f.dir?'—':fmtSize(f.size)}</div><div class="flex gap-2">${f.dir?'':`<button onclick="downloadFile('${jsq(f.path)}')" class="text-blue-600">Tải</button>`}<button onclick="deleteFile('${jsq(f.path)}')" class="text-red-600">Xóa</button></div></div>`).join(''):'<div class="p-4 text-slate-500">Thư mục trống.</div>';return items}catch(e){document.getElementById('fileRows').innerHTML=`<div class="p-4 text-red-600">${escapeHtml(e.message)}</div>`;throw e}}
@@ -385,7 +430,9 @@ async function toolAction(a){try{if(a==='screenshot'){downloadScreenshot();retur
 async function loadLibrary(){try{const r=await api('/api/library/remote?_='+Date.now());renderLibrary(r.data||[]);return r.data||[]}catch(e){document.getElementById('libraryGrid').innerHTML=`<div class="text-red-600">${escapeHtml(e.message)}</div>`;throw e}}
 function renderLibrary(items){document.getElementById('libraryGrid').innerHTML=items.length?items.map(x=>`<div class="border rounded-xl p-4 bg-white hover:shadow-md transition"><div class="font-black">${escapeHtml(x.name)}</div><div class="text-xs text-slate-500 mt-1">${escapeHtml(x.category||'Chưa phân loại')}</div>${x.note?`<div class="text-xs text-slate-500 mt-2">${escapeHtml(x.note)}</div>`:''}<div class="mt-4 grid grid-cols-2 gap-2"><button onclick="downloadLibrary('${jsq(x.id)}')" class="border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-700 py-2.5 rounded-lg font-bold text-sm">⬇ Tải về</button><button onclick="installLibrary('${jsq(x.id)}')" class="bg-blue-600 hover:bg-blue-700 text-white py-2.5 rounded-lg font-bold text-sm">🚀 Cài đặt</button></div></div>`).join(''):'<div class="text-slate-500">Kho ứng dụng chưa có app. Bật Admin để thêm.</div>'}
 function downloadLibrary(id){window.location='/api/library/download?id='+encodeURIComponent(id)}
-async function installLibrary(id){try{demoMsg('Đang tải và cài đặt...');const r=await post('/api/library/install',{id});demoMsg(r.message||'Cài thành công')}catch(e){demoMsg('Lỗi: '+e.message)}}
+async function installLibrary(id){if(installing){demoMsg('Đang cài một gói khác, vui lòng đợi');return}installing=true;try{demoMsg('Đang tải và cài đặt... (có thể mất vài phút)',600000);const r=await post('/api/library/install',{id,...installOpts()});demoMsg('✅ '+(r.message||'Cài thành công'),6000)}catch(e){demoMsg('Lỗi: '+e.message)}finally{installing=false}}
+async function loadLocalLibrary(){const box=document.getElementById('localLibrary');try{const r=await api('/api/library?_='+Date.now()),groups=r.data||{},keys=Object.keys(groups).sort();box.innerHTML=keys.length?keys.map(k=>`<div class="text-xs font-bold text-slate-500 mt-2">📁 ${escapeHtml(k)}</div>`+groups[k].sort().map(f=>`<div class="flex items-center justify-between gap-3 border rounded-lg px-3 py-2"><span class="break-all">${escapeHtml(f)}</span><button onclick="installLocal('${escapeHtml(jsq(k))}','${escapeHtml(jsq(f))}')" class="shrink-0 bg-blue-600 hover:bg-blue-700 text-white rounded-lg px-3 py-1.5 font-bold text-xs">🚀 Cài</button></div>`).join('')).join(''):'<div class="text-slate-500">Thư mục apks đang trống.</div>';return groups}catch(e){box.innerHTML=`<div class="text-red-600">${escapeHtml(e.message)}</div>`;throw e}}
+async function installLocal(folder,fileName){if(installing){demoMsg('Đang cài một gói khác, vui lòng đợi');return}installing=true;try{demoMsg('Đang cài '+fileName+'... (có thể mất vài phút)',600000);const r=await post('/api/install-library',{Folder:folder,FileName:fileName,Downgrade:installOpts().downgrade,Grant:installOpts().grant});demoMsg('✅ '+(r.message||'Cài thành công'),6000);addLog('Cài xong '+fileName,'text-green-400')}catch(e){demoMsg('Lỗi: '+e.message)}finally{installing=false}}
 async function toggleAdminMode(){if(adminToken){adminToken='';document.getElementById('adminPanel').classList.add('hidden');document.getElementById('adminToggleBtn').textContent='🔐 Chế độ Admin';loadLibrary();return}const password=prompt('Nhập mật khẩu Admin:');if(!password)return;try{const r=await post('/api/admin/login',{password});adminToken=r.data.token;document.getElementById('adminPanel').classList.remove('hidden');document.getElementById('adminToggleBtn').textContent='🔓 Tắt Admin';await loadAdminApps();demoMsg('Đã bật Admin')}catch(e){demoMsg(e.message)}}
 async function loadAdminApps(){if(!adminToken)return[];try{const r=await api('/api/admin/apps?_='+Date.now(),{headers:{'X-Admin-Token':adminToken}});const items=r.data||[];document.getElementById('libraryGrid').innerHTML=items.length?items.map(x=>`<div class="border rounded-xl p-4 bg-amber-50"><div class="font-black">${escapeHtml(x.name)}</div><div class="text-xs mt-1">${escapeHtml(x.category||'')}</div><div class="text-[11px] mt-3 bg-white border rounded p-2 break-all"><b>Link:</b> ${escapeHtml(x.url||'(chưa có link)')}</div><div class="grid grid-cols-2 gap-2 mt-3"><button onclick="fillAdmin('${jsq(x.id)}')" class="border rounded-lg py-2">Sửa</button><button onclick="deleteAdmin('${jsq(x.id)}')" class="border border-red-200 text-red-700 rounded-lg py-2">Xóa</button></div></div>`).join(''):'<div class="text-slate-500">Chưa có ứng dụng.</div>';window._adminApps=items;return items}catch(e){demoMsg(e.message);throw e}}
 function fillAdmin(id){const x=(window._adminApps||[]).find(a=>a.id===id);if(!x)return;document.getElementById('adminAppName').value=x.name||'';document.getElementById('adminAppCategory').value=x.category||'';document.getElementById('adminAppSource').value=x.source||'';document.getElementById('adminAppUrl').value=x.url||'';document.getElementById('adminAppNote').value=x.note||'';document.getElementById('adminAppName').dataset.id=x.id}
@@ -399,7 +446,7 @@ async function quitGConnect(){
   document.body.innerHTML='<div style="font-family:Segoe UI,Arial,sans-serif;min-height:100vh;display:grid;place-items:center;background:#0f172a;color:#fff"><div style="text-align:center"><div style="font-size:58px">✓</div><h1>GConnect đã thoát</h1><p style="color:#94a3b8">Bạn có thể đóng tab trình duyệt này.</p></div></div>';
 }
 
-window.addEventListener('load',async()=>{renderTools();try{const ds=await refreshDevices();if(ds.length)await loadDeviceInfo()}catch(e){}try{await loadLibrary()}catch(e){}startOverviewScreen()});
+window.addEventListener('load',async()=>{renderTools();addLog('GConnect sẵn sàng. Đang tìm thiết bị ADB...');try{const ds=await refreshDevices();const ready=ds.filter(d=>d.state==='device');addLog(ready.length?('Tìm thấy '+ready.length+' thiết bị'):'Chưa có thiết bị. Hãy kết nối USB hoặc Wi-Fi.');if(ready.length){await loadDeviceInfo();startOverviewScreen()}}catch(e){}try{await loadLibrary()}catch(e){}});
 </script>
 </body>
 </html>
