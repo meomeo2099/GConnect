@@ -267,7 +267,10 @@ jobs:
           Get-FileHash dist/GConnect-v2.3.4-PUBLISHER.zip -Algorithm SHA256 | Format-List
 
       # Đưa bản build lên GitHub Release (không tính vào 2 GB lưu trữ Actions, không tự hết hạn).
+      # Chỉ nhánh release-v* mới phát hành: push lên main (merge) chỉ build + test,
+      # không ghi đè file ZIP đã phát hành của cùng phiên bản.
       - name: Publish GitHub Release v2.3.4
+        if: startsWith(github.ref, 'refs/heads/release-v')
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
