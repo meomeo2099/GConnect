@@ -8,6 +8,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 )
 
@@ -119,6 +120,8 @@ func prepareAccessUI() error {
 	return nil
 }
 
+var uiVersionRE = regexp.MustCompile(`GConnect v[0-9][0-9.]* •`)
+
 func patchIndexForAccess(html string) string {
 	// Giữ cảnh báo pháp lý ở cuối nội dung chính theo mockup đã chốt.
 	warningStart := strings.Index(html, "    <!-- SAFETY WARNING -->")
@@ -131,7 +134,8 @@ func patchIndexForAccess(html string) string {
 		}
 	}
 
-	html = strings.ReplaceAll(html, "GConnect v2.3.1 •", "GConnect v2.3.3 •")
+	// Nhãn phiên bản trên giao diện luôn theo appVersion của bản build (ldflags), không hard-code.
+	html = uiVersionRE.ReplaceAllString(html, "GConnect v"+appVersion+" •")
 
 	if !strings.Contains(html, `src="/access-config.js"`) {
 		inject := "\n<script src=\"/access-config.js\"></script>\n<script src=\"/access-lock.js\"></script>\n"

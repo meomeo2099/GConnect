@@ -1,4 +1,4 @@
-# GConnect v2.3.1 Dual Edition
+# GConnect v2.3.4 Dual Edition
 
 GConnect là công cụ ADB dành cho màn hình Android trên xe Geely. Bản v2 sử dụng backend Go để có thể build thành `GConnect.exe` độc lập, không cần cài Node.js.
 
@@ -196,3 +196,38 @@ Kho ứng dụng đổi sang luồng:
 7. Nếu cài lỗi, file được giữ lại để bấm Cài đặt lần nữa, không phải tải lại.
 
 Cả bản User và Publisher đều dùng cùng cơ chế này.
+
+## v2.3.4 - Cài XAPK ổn định hơn, sửa File Manager, chặn truy cập lạ
+
+### Cài APK / XAPK / APKS
+- Nhận dạng gói theo nội dung file, không theo đuôi: XAPK bị đổi tên `.apk` vẫn cài đúng.
+- Tự chọn bản split đúng CPU của xe (`ro.product.cpu.abilist`), bỏ thư mục `standalones/` của bundletool.
+- Lỗi `install-multiple` thì tự thử lại bằng phiên `pm install-create/write/commit`; APK đơn thì thử lại với `--no-streaming`.
+- Mã lỗi `INSTALL_FAILED_*` được giải thích bằng tiếng Việt kèm cách xử lý.
+- Tùy chọn **Cho phép hạ phiên bản** (`-d`) và **Cấp sẵn mọi quyền** (`-g`); luôn kèm `-r -t`.
+- Kéo thả file vào khu cài đặt; không cho cài hai gói cùng lúc.
+- File tải lên được ghi thẳng xuống đĩa (XAPK vài GB không còn chiếm RAM); OBB được chép vào `/sdcard/Android/obb`.
+
+### Sửa lỗi
+- File Manager: mọi mục bị dính vào một dòng (script in ra chữ `\n` thay vì xuống dòng) và lệnh shell chỉ nhận từ đầu tiên. Lệnh shell giờ được gửi nguyên văn trong một tham số, đường dẫn luôn được quote.
+- ADB Terminal, tạo/xóa thư mục, nhập chữ hoạt động đúng với lệnh có dấu cách.
+- Kết nối/ghép đôi Wi-Fi báo lỗi thật (kèm gợi ý bấm "Cho phép gỡ lỗi" trên xe) thay vì luôn báo thành công.
+- Tự bỏ thiết bị đã rút, tự chọn khi chỉ có một thiết bị; bỏ dòng "adb server version ... killing" khỏi danh sách thiết bị.
+- File Manager báo lỗi khi mất kết nối thay vì hiện "Thư mục trống".
+- Thông tin thiết bị lấy trong một lần gọi ADB (nhanh hơn khi qua Wi-Fi), thêm dòng CPU ABI.
+- Mở GConnect lần hai chỉ mở lại trình duyệt, không đụng tới bản đang chạy; file tạm cũ được dọn khi khởi động.
+
+### Bảo mật
+- Chỉ nhận request từ `127.0.0.1:8341` / `localhost:8341` (chặn DNS rebinding và trang web lạ gọi API).
+- Mọi thao tác thay đổi chỉ nhận POST; so sánh mật khẩu Admin theo thời gian hằng.
+
+### Giao diện
+- Không còn phụ thuộc CDN Tailwind: CSS nằm sẵn trong `public/app.css`, chạy được khi không có mạng.
+- Bỏ dữ liệu mẫu giả (IP, log kết nối, FPS) trên trang Tổng quan; thông báo lỗi hiển thị lâu hơn.
+- Nhãn phiên bản trên giao diện lấy theo phiên bản của bản build.
+
+Sửa giao diện xong thì tạo lại CSS:
+
+```
+npx tailwindcss@3.4.17 -i tailwind.in.css -o public/app.css --content public/index.html,public/access-lock.js --minify
+```
