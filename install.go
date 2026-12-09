@@ -67,8 +67,19 @@ func detectPackage(p string) (packageKind, error) {
 	return 0, errors.New("file không chứa APK nào")
 }
 
-// installPackage cài APK đơn hoặc gói split (XAPK/APKS/ZIP). Người gọi phải giữ installMu.
-func installPackage(parent context.Context, p string, opt installOptions) (string, error) {
+// installPackage giữ chữ ký cũ (ctx, đường dẫn, tên file) cho Kho ứng dụng/cache;
+// tên file không còn quyết định loại gói vì đã nhận dạng theo nội dung.
+func installPackage(parent context.Context, p, _ string) (string, error) {
+	return installPackageOpts(parent, p, installOptions{})
+}
+
+// installerWith trả về hàm cài có tùy chọn, dùng cho installCachedLibraryPackage.
+func installerWith(opt installOptions) func(context.Context, string, string) (string, error) {
+	return func(ctx context.Context, p, _ string) (string, error) { return installPackageOpts(ctx, p, opt) }
+}
+
+// installPackageOpts cài APK đơn hoặc gói split (XAPK/APKS/ZIP). Người gọi phải giữ installMu.
+func installPackageOpts(parent context.Context, p string, opt installOptions) (string, error) {
 	ctx, cancel := context.WithTimeout(parent, 20*time.Minute)
 	defer cancel()
 	kind, err := detectPackage(p)

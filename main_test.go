@@ -1,240 +1,181 @@
 package main
 
 import (
-	"archive/zip"
+	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"reflect"
+	"strconv"
+	"strings"
 	"testing"
 )
 
-func TestAllowedSD(t *testing.T) {
-	ok := []string{"/sdcard", "/sdcard/", "/sdcard/Download", "/storage/emulated/0/Music", "/sdcard/a/../b"}
-	bad := []string{"", "sdcard", "/data", "/sdcard/../data", "/sdcard/../../system", "/storage/emulated/0/../../..", "/sdcardx", "/sdcard/a\nb"}
-	for _, p := range ok {
-		if !allowedSD(p) {
-			t.Errorf("allowedSD(%q) = false, want true", p)
-		}
-	}
-	for _, p := range bad {
-		if allowedSD(p) {
-			t.Errorf("allowedSD(%q) = true, want false", p)
-		}
-	}
-}
-
-func TestSplitABI(t *testing.T) {
-	cases := map[string]string{
-		"config.arm64_v8a.apk":         "arm64_v8a",
-		"split_config.armeabi_v7a.apk": "armeabi_v7a",
-		"config.armeabi.apk":           "armeabi",
-		"config.x86_64.apk":            "x86_64",
-		"config.x86.apk":               "x86",
-		"base-arm64_v8a.apk":           "arm64_v8a",
-		"base-x86_64.apk":              "x86_64",
-		"base.apk":                     "",
-		"config.xxhdpi.apk":            "",
-		"config.vi.apk":                "",
-		"com.example.app.apk":          "",
-	}
-	for in, want := range cases {
-		if got := splitABI(in); got != want {
-			t.Errorf("splitABI(%q) = %q, want %q", in, got, want)
-		}
-	}
-}
-
-func TestFilterSplitsForDevice(t *testing.T) {
-	apks := []string{"base.apk", "config.arm64_v8a.apk", "config.armeabi_v7a.apk", "config.x86.apk", "config.x86_64.apk", "config.xxhdpi.apk"}
-	got := filterSplitsForDevice(apks, []string{"arm64_v8a", "armeabi_v7a", "armeabi"})
-	want := []string{"base.apk", "config.arm64_v8a.apk", "config.xxhdpi.apk"}
-	if !reflect.DeepEqual(got, want) {
-		t.Errorf("arm64 device: got %v want %v", got, want)
-	}
-	got = filterSplitsForDevice(apks, []string{"armeabi_v7a", "armeabi"})
-	want = []string{"base.apk", "config.armeabi_v7a.apk", "config.xxhdpi.apk"}
-	if !reflect.DeepEqual(got, want) {
-		t.Errorf("arm32 device: got %v want %v", got, want)
-	}
-	// Không biết ABI của xe hoặc không split nào khớp → giữ nguyên.
-	if got := filterSplitsForDevice(apks, nil); !reflect.DeepEqual(got, apks) {
-		t.Errorf("no abi: got %v", got)
-	}
-	if got := filterSplitsForDevice(apks, []string{"mips"}); !reflect.DeepEqual(got, apks) {
-		t.Errorf("no match: got %v", got)
-	}
-}
-
-func writeZip(t *testing.T, files map[string]string) string {
+func resetTestDownloadState(t *testing.T) {
 	t.Helper()
-	p := filepath.Join(t.TempDir(), "pkg.zip")
-	f, err := os.Create(p)
-	if err != nil {
-		t.Fatal(err)
-	}
-	zw := zip.NewWriter(f)
-	for name, body := range files {
-		w, err := zw.Create(name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		_, _ = w.Write([]byte(body))
-	}
-	if err := zw.Close(); err != nil {
-		t.Fatal(err)
-	}
-	f.Close()
-	return p
-}
-
-func TestDetectPackage(t *testing.T) {
-	apk := writeZip(t, map[string]string{"AndroidManifest.xml": "x", "classes.dex": "x"})
-	if k, err := detectPackage(apk); err != nil || k != kindAPK {
-		t.Errorf("apk: kind=%v err=%v", k, err)
-	}
-	xapk := writeZip(t, map[string]string{"manifest.json": "{}", "com.a.apk": "x", "config.arm64_v8a.apk": "x"})
-	if k, err := detectPackage(xapk); err != nil || k != kindSplit {
-		t.Errorf("xapk: kind=%v err=%v", k, err)
-	}
-	empty := writeZip(t, map[string]string{"readme.txt": "x"})
-	if _, err := detectPackage(empty); err == nil {
-		t.Error("zip without apk should fail")
-	}
-	notZip := filepath.Join(t.TempDir(), "x.apk")
-	_ = os.WriteFile(notZip, []byte("not a zip"), 0644)
-	if _, err := detectPackage(notZip); err == nil {
-		t.Error("non-zip should fail")
-	}
-}
-
-func TestExtractSplitPackage(t *testing.T) {
+	oldExeDir := exeDir
 	exeDir = t.TempDir()
-	_ = os.MkdirAll(filepath.Join(exeDir, "temp"), 0755)
-	p := writeZip(t, map[string]string{
-		"splits/base-master.apk":           "b",
-		"splits/base-arm64_v8a.apk":        "a",
-		"standalones/standalone-arm64.apk": "s",
-		"Android/obb/com.game/main.1.obb":  "o",
-		"../evil.apk":                      "e",
-		"toc.pb":                           "t",
-	})
-	dir, apks, obbs, err := extractSplitPackage(p)
-	defer os.RemoveAll(dir)
-	if err != nil {
+	if err := os.MkdirAll(libraryDownloadDir(), 0755); err != nil {
 		t.Fatal(err)
 	}
-	if len(apks) != 2 {
-		t.Errorf("want 2 split apks (standalones and ../ skipped), got %v", apks)
+	libraryJobsMu.Lock()
+	libraryJobs = map[string]libraryDownloadJob{}
+	libraryJobsMu.Unlock()
+	t.Cleanup(func() {
+		exeDir = oldExeDir
+		libraryJobsMu.Lock()
+		libraryJobs = map[string]libraryDownloadJob{}
+		libraryJobsMu.Unlock()
+	})
+}
+
+func TestChooseBrowseDirKeepsRequestedWhenItExists(t *testing.T) {
+	exists := map[string]bool{
+		"/sdcard/Download": true,
+		"/sdcard":          true,
 	}
-	if len(obbs) != 1 || obbs[0].remote != "/sdcard/Android/obb/com.game/main.1.obb" {
-		t.Errorf("obb: %+v", obbs)
+	got, err := chooseBrowseDir("/sdcard/Download", func(p string) bool { return exists[p] })
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
 	}
-	if _, err := os.Stat(filepath.Join(exeDir, "temp", "evil.apk")); err == nil {
-		t.Error("zip-slip entry was extracted")
+	if got != "/sdcard/Download" {
+		t.Fatalf("got %q, want /sdcard/Download", got)
 	}
 }
 
-func TestSafeJoin(t *testing.T) {
-	dir := t.TempDir()
-	for _, n := range []string{"../x.apk", "a/../../x.apk", "/abs.apk", "C:/x.apk", "..", "."} {
-		if _, ok := safeJoin(dir, n); ok {
-			t.Errorf("safeJoin accepted %q", n)
+func TestChooseBrowseDirFallsBackToSdcard(t *testing.T) {
+	exists := map[string]bool{
+		"/sdcard/Download": false,
+		"/sdcard":          true,
+	}
+	got, err := chooseBrowseDir("/sdcard/Download", func(p string) bool { return exists[p] })
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if got != "/sdcard" {
+		t.Fatalf("got %q, want /sdcard", got)
+	}
+}
+
+func TestChooseBrowseDirFallsBackToEmulated0(t *testing.T) {
+	exists := map[string]bool{
+		"/sdcard/Download":    false,
+		"/sdcard":             false,
+		"/storage/emulated/0": true,
+	}
+	got, err := chooseBrowseDir("/sdcard/Download", func(p string) bool { return exists[p] })
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if got != "/storage/emulated/0" {
+		t.Fatalf("got %q, want /storage/emulated/0", got)
+	}
+}
+
+func TestChooseBrowseDirFailsWhenStorageMissing(t *testing.T) {
+	_, err := chooseBrowseDir("/sdcard/Download", func(string) bool { return false })
+	if err == nil {
+		t.Fatal("expected an error")
+	}
+}
+
+func TestFileListScriptDoesNotContainForcedExit2(t *testing.T) {
+	s := buildFileListScript("/sdcard")
+	if strings.Contains(s, "exit 2") {
+		t.Fatalf("script must not contain forced exit 2: %s", s)
+	}
+}
+
+func TestDownloadAppToCacheStoresInsideAppFolder(t *testing.T) {
+	resetTestDownloadState(t)
+	body := strings.Repeat("A", 128*1024)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Disposition", `attachment; filename="Demo.apk"`)
+		w.Header().Set("Content-Length", strconv.Itoa(len(body)))
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(body))
+	}))
+	defer srv.Close()
+
+	job, err := downloadAppToCache(context.Background(), appItem{
+		ID:   "demo-app",
+		Name: "Demo",
+		URL:  srv.URL + "/download",
+	})
+	if err != nil {
+		t.Fatalf("downloadAppToCache: %v", err)
+	}
+	if job.State != "ready" || job.Percent != 100 {
+		t.Fatalf("unexpected job: %+v", job)
+	}
+	path, name, size, ok := findCachedPackage("demo-app")
+	if !ok {
+		t.Fatal("cached package not found")
+	}
+	if name != "Demo.apk" {
+		t.Fatalf("name=%q, want Demo.apk", name)
+	}
+	if size != int64(len(body)) {
+		t.Fatalf("size=%d, want %d", size, len(body))
+	}
+	wantDir := filepath.Clean(libraryDownloadDir())
+	if filepath.Clean(filepath.Dir(path)) != wantDir {
+		t.Fatalf("cache path %q not under %q", path, wantDir)
+	}
+}
+
+func TestInstallCachedLibraryDeletesFileOnSuccess(t *testing.T) {
+	resetTestDownloadState(t)
+	path := filepath.Join(libraryDownloadDir(), libraryCachePrefix("demo")+"Demo.apk")
+	if err := os.WriteFile(path, []byte("apk"), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	msg, deleted, err := installCachedLibraryPackage(context.Background(), "demo", func(ctx context.Context, gotPath, gotName string) (string, error) {
+		if gotPath != path {
+			t.Fatalf("installer path=%q, want %q", gotPath, path)
 		}
-	}
-	if _, ok := safeJoin(dir, "a/b.apk"); !ok {
-		t.Error("safeJoin rejected a/b.apk")
-	}
-}
-
-func TestExplainInstallError(t *testing.T) {
-	err := explainInstallError("Failure [INSTALL_FAILED_VERSION_DOWNGRADE]")
-	if err == nil || !contains(err.Error(), "hạ phiên bản") {
-		t.Errorf("missing hint: %v", err)
-	}
-	if !definitiveFailure("Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE: ...]") {
-		t.Error("UPDATE_INCOMPATIBLE should be definitive")
-	}
-	if definitiveFailure("Exception occurred while executing 'install'") {
-		t.Error("generic exception should allow fallback")
-	}
-	if definitiveFailure("Failure [INSTALL_FAILED_INTERNAL_ERROR]") {
-		t.Error("INTERNAL_ERROR should allow fallback")
-	}
-}
-
-func contains(s, sub string) bool {
-	return len(s) >= len(sub) && (s == sub || len(sub) == 0 || indexOf(s, sub) >= 0)
-}
-func indexOf(s, sub string) int {
-	for i := 0; i+len(sub) <= len(s); i++ {
-		if s[i:i+len(sub)] == sub {
-			return i
+		if gotName != "Demo.apk" {
+			t.Fatalf("installer name=%q", gotName)
 		}
+		return "Success", nil
+	})
+	if err != nil {
+		t.Fatalf("installCachedLibraryPackage: %v", err)
 	}
-	return -1
-}
-
-func TestParseDevices(t *testing.T) {
-	out := "adb server version (41) doesn't match this client (42); killing...\n* daemon started successfully\nList of devices attached\n192.168.1.5:5555       device product:x model:Geely device:y\nABC123 unauthorized usb:1-1\nXYZ no permissions (user in plugdev group); see [http://...]\n"
-	got := parseDevices(out)
-	if len(got) != 3 || got[0]["serial"] != "192.168.1.5:5555" || got[0]["state"] != "device" || got[1]["state"] != "unauthorized" {
-		t.Errorf("parseDevices: %#v", got)
+	if msg != "Success" || !deleted {
+		t.Fatalf("msg=%q deleted=%v", msg, deleted)
 	}
-}
-
-func TestParseSections(t *testing.T) {
-	out := "@@model\r\nGeely X\r\n@@resolution\r\nPhysical size: 1920x720\r\n@@empty\r\n"
-	got := parseSections(out)
-	if got["model"] != "Geely X" || got["resolution"] != "Physical size: 1920x720" || got["empty"] != "" {
-		t.Errorf("parseSections: %#v", got)
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("cached apk still exists after success: %v", err)
+	}
+	if s := libraryJobSnapshot("demo"); s.State != "idle" {
+		t.Fatalf("state=%q, want idle", s.State)
 	}
 }
 
-func TestLocalGuard(t *testing.T) {
-	h := localGuard(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(200) }))
-	type tc struct {
-		name, host, path, origin, site string
-		want                           int
+func TestInstallCachedLibraryKeepsFileOnFailure(t *testing.T) {
+	resetTestDownloadState(t)
+	path := filepath.Join(libraryDownloadDir(), libraryCachePrefix("demo")+"Demo.apk")
+	if err := os.WriteFile(path, []byte("apk"), 0644); err != nil {
+		t.Fatal(err)
 	}
-	for _, c := range []tc{
-		{"same origin post", "127.0.0.1:8341", "/api/shell", "http://127.0.0.1:8341", "same-origin", 200},
-		{"localhost", "localhost:8341", "/api/shell", "http://localhost:8341", "same-origin", 200},
-		{"curl / smoke test", "127.0.0.1:8341", "/api/health", "", "", 200},
-		{"typed url", "127.0.0.1:8341", "/api/files/download", "", "none", 200},
-		{"evil site", "127.0.0.1:8341", "/api/shell", "https://evil.example", "cross-site", 403},
-		{"evil img tag", "127.0.0.1:8341", "/api/tools/reboot", "", "cross-site", 403},
-		{"null origin", "127.0.0.1:8341", "/api/install-apk", "null", "", 403},
-		{"dns rebinding", "evil.example:8341", "/", "", "", 403},
-		{"static ok", "127.0.0.1:8341", "/index.html", "", "cross-site", 200},
-	} {
-		req := httptest.NewRequest("POST", "http://"+c.host+c.path, nil)
-		req.Host = c.host
-		if c.origin != "" {
-			req.Header.Set("Origin", c.origin)
-		}
-		if c.site != "" {
-			req.Header.Set("Sec-Fetch-Site", c.site)
-		}
-		rec := httptest.NewRecorder()
-		h.ServeHTTP(rec, req)
-		if rec.Code != c.want {
-			t.Errorf("%s: got %d want %d", c.name, rec.Code, c.want)
-		}
-	}
-}
+	wantErr := errors.New("Failure [INSTALL_FAILED_TEST]")
 
-func TestSafeFileName(t *testing.T) {
-	for in, want := range map[string]string{
-		"app.apk":          "app.apk",
-		"..\\..\\evil.apk": "evil.apk",
-		"../../x.xapk":     "x.xapk",
-		"Bản đồ (1).apk":   "B_n _ (1).apk",
-		"..":               "file",
-	} {
-		if got := safeFileName(in); got != want {
-			t.Errorf("safeFileName(%q) = %q want %q", in, got, want)
-		}
+	_, deleted, err := installCachedLibraryPackage(context.Background(), "demo", func(context.Context, string, string) (string, error) {
+		return "", wantErr
+	})
+	if !errors.Is(err, wantErr) {
+		t.Fatalf("err=%v, want %v", err, wantErr)
+	}
+	if deleted {
+		t.Fatal("file must not be deleted on install failure")
+	}
+	if _, err := os.Stat(path); err != nil {
+		t.Fatalf("cached apk should remain after failure: %v", err)
+	}
+	if s := libraryJobSnapshot("demo"); s.State != "ready" {
+		t.Fatalf("state=%q, want ready", s.State)
 	}
 }

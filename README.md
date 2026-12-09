@@ -1,4 +1,4 @@
-# GConnect v2.3.0
+# GConnect v2.3.4 Dual Edition
 
 GConnect là công cụ ADB dành cho màn hình Android trên xe Geely. Bản v2 sử dụng backend Go để có thể build thành `GConnect.exe` độc lập, không cần cài Node.js.
 
@@ -114,72 +114,120 @@ Backend Node.js gốc được giữ trong `legacy/` và branch `stable-original
 Đọc `AGENTS.md` trước khi thực hiện thay đổi lớn.
 
 
-## Sửa lỗi v2.2.1
+## v2.2.5 Stable rebuild
 
-- Kiểm tra lại toàn bộ nút Làm mới/Refresh.
-- Có trạng thái Đang làm mới và thông báo hoàn tất/lỗi.
-- API dùng no-cache/no-store để luôn lấy dữ liệu mới từ thiết bị.
-- File Manager, Ứng dụng, Kho ứng dụng, Thiết bị, Logcat và trạng thái scrcpy đều có luồng làm mới rõ ràng.
-
-
-## Sửa lỗi v2.2.2
-
-- Khi bấm **Thoát GConnect**, GConnect dừng scrcpy và ADB server trước khi kết thúc.
-- Khi bấm **X** hoặc **Ctrl+C** ở cửa sổ console chính, GConnect cũng chạy cleanup ADB.
-- Sau `adb kill-server`, Windows sẽ dọn thêm những `adb.exe` thuộc chính thư mục GConnect/scrcpy nếu còn sót.
-- Không chủ động tắt `adb.exe` của công cụ khác nếu executable nằm ngoài thư mục GConnect.
+Bản này dùng nguyên frontend của release-v2.2-console (bản đã hoạt động ổn định).
+Chỉ bổ sung backend:
+- tự khởi động ADB khi mở GConnect;
+- tắt ADB khi bấm Thoát GConnect;
+- tắt ADB khi đóng cửa sổ console/Ctrl+C.
 
 
-## Sửa lỗi v2.2.3
+## v2.2.6 - File Manager / Refresh
 
-- GConnect chủ động chạy `adb start-server` ngay khi mở ứng dụng.
-- Console chính hiển thị trạng thái khởi động ADB.
-- GitHub Actions có smoke test Windows thật: mở GConnect, kiểm tra API, kiểm tra tiến trình ADB, gọi danh sách thiết bị, thoát GConnect và xác nhận ADB đã dừng.
-- ZIP chỉ được upload nếu smoke test này vượt qua.
-
-
-## Sửa lỗi v2.2.4
-
-- Sửa dấu ngoặc sai trong hàm điều hướng `go(id)` khiến toàn bộ menu bên trái không hoạt động.
-- GitHub Actions kiểm tra cú pháp JavaScript trong `public/index.html` bằng `node --check` trước khi build EXE.
-- Vẫn giữ smoke test Windows cho GConnect + ADB startup/API/cleanup.
+- Thêm nút **Làm mới** trong File Manager.
+- Sau khi Upload, GConnect tự tải lại đúng thư mục hiện tại và reset ô chọn file.
+- GET API sử dụng `cache: no-store` và timestamp để tránh trình duyệt hiển thị dữ liệu cũ.
+- Backend thêm `Cache-Control: no-store` cho API và HTML.
+- Đã rà các nút làm mới hiện có: Quét thiết bị, Ứng dụng, File Manager và Kho ứng dụng.
 
 
-## Cập nhật v2.3.0 — tối ưu cài APK/XAPK cho xe
+## v2.2.7 - Sửa File Manager exit status 2
 
-**Cài đặt APK/XAPK/APKS**
+- Bỏ lệnh cưỡng bức `exit 2` khi thư mục đang duyệt không tồn tại.
+- Nếu `/sdcard/Download` không có, tự fallback sang `/sdcard`, rồi `/storage/emulated/0`.
+- Frontend nhận lại đường dẫn thật từ backend để Upload tiếp theo dùng đúng thư mục.
 
-- Nhận dạng gói theo nội dung file, không theo đuôi: file tải về bị đặt tên sai (VD `download.apk` nhưng thực chất là XAPK) vẫn cài đúng.
-- Gói split chỉ cài split CPU phù hợp nhất với xe (arm64-v8a / armeabi-v7a…), bỏ split x86/mips thừa. Gói `.apks` của bundletool bỏ qua thư mục `standalones/`.
-- Upload ghi thẳng xuống đĩa thay vì giữ cả file trong RAM (trước đây XAPK 1–2 GB có thể chiếm 2 GB RAM).
-- Nếu `adb install` / `install-multiple` lỗi do ROM đầu xe, tự thử lại bằng chế độ tương thích (`--no-streaming`, hoặc `pm install-create/write/commit`).
-- Báo lỗi cài đặt bằng tiếng Việt kèm cách khắc phục (sai chữ ký, hạ phiên bản, thiếu bộ nhớ, sai CPU, Android quá cũ…).
-- Tùy chọn **Cho phép hạ phiên bản** (`-d`) và **Cấp sẵn mọi quyền** (`-g`); mặc định thêm `-t` để cài được bản test.
-- Thanh tiến trình upload, kéo thả file, chống bấm cài hai gói cùng lúc.
-- Mục **Kho ứng dụng** hiển thị các file trong thư mục `apks/` để cài không cần Internet.
-- Lấy đúng tên file từ `Content-Disposition` khi tải từ link.
-- Tự dọn thư mục `temp/` khi khởi động.
 
-**Sửa lỗi**
+## v2.2.8 - Nhật ký hoạt động sidebar
 
-- `adb shell` gửi lệnh sai (`sh -c` bị tách từ), làm File Manager, ADB Terminal (lệnh có tham số), xóa/tạo thư mục và một phần Thông tin thiết bị chạy sai.
-- File Manager báo thành công khi adb lỗi; danh sách thiết bị nhận nhầm dòng thông báo của adb là thiết bị.
-- `adb connect`/`adb pair` thất bại vẫn báo thành công; thêm hướng dẫn khi xe chưa bấm “Cho phép gỡ lỗi”.
-- Thiết bị đã rút vẫn được giữ làm thiết bị đang chọn.
-- Mở GConnect lần thứ hai chỉ mở lại trình duyệt, không đụng tới bản đang chạy.
+- Thêm khung **Nhật ký hoạt động** ở khoảng trống dưới menu bên trái.
+- Hiển thị thời gian, trạng thái cài APK, tên file/app và lỗi ADB đầy đủ.
+- Ghi log cho cài APK thủ công, cài từ Kho ứng dụng, thao tác ứng dụng và upload File Manager.
+- Màu vàng: đang xử lý; xanh: thành công; đỏ: lỗi.
+- Có nút Xóa log; giữ tối đa 150 dòng và lưu localStorage để refresh trang không mất ngay.
 
-**Bảo mật**
 
-- Chặn trang web khác gọi API của GConnect (kiểm tra Host, Origin, Sec-Fetch-Site). Trước đây một trang web bất kỳ có thể gửi lệnh shell hoặc cài APK lên xe khi GConnect đang mở.
-- Các API thay đổi trạng thái chỉ nhận POST; chặn đường dẫn kiểu `/sdcard/../data`; chống zip-slip khi giải nén XAPK; `input text` được quote an toàn.
+## v2.2.9 - Log tiến trình cài APK
 
-**Giao diện**
+Khi cài APK thủ công, sidebar hiển thị:
+- tên file và dung lượng;
+- tiến độ upload 25% / 50% / 75% / 100%;
+- thời gian gửi file;
+- trạng thái chuyển sang `adb install -r`;
+- kết quả ADB `Success` hoặc lỗi `INSTALL_FAILED_...`;
+- thời gian xử lý/cài và tổng thời gian.
 
-- Không còn phụ thuộc `cdn.tailwindcss.com`: CSS dựng sẵn tại `public/app.css`, dùng được khi máy tính chỉ nối Wi-Fi của xe (không có Internet).
-- Thông tin thiết bị lấy trong 1 lần gọi adb thay vì 10 lần (nhanh hơn khi dùng ADB Wi-Fi); bỏ dữ liệu giả ở trang Tổng quan.
+Cài từ Kho ứng dụng cũng ghi thời gian và kết quả ADB.
 
-Khi sửa class Tailwind trong `public/index.html`, tạo lại CSS:
 
-```bash
-npx tailwindcss@3.4.17 -i tailwind.in.css -o public/app.css --content public/index.html --minify
+## v2.3.0 - Hai bản User / Publisher
+
+### GConnect User
+- Dành cho khách.
+- Không hiển thị Chế độ Admin.
+- Backend không đăng ký API `/api/admin/*`.
+- Không cần `config/settings.json`.
+- Kho ứng dụng vẫn đọc trực tiếp từ `config/apps.json`.
+
+### GConnect Publisher
+- Dành riêng cho chủ phát hành.
+- Có Chế độ Admin để thêm/sửa/xóa ứng dụng.
+- Có nút **Xuất apps.json**.
+- Dùng `config/settings.json` để lưu mật khẩu Admin.
+
+### Cập nhật Kho ứng dụng cho khách
+1. Mở bản Publisher và thêm/sửa app.
+2. Bấm **Xuất apps.json** hoặc lấy file `config/apps.json`.
+3. Chép đè vào `config/apps.json` của bản User.
+4. Khách bấm **Làm mới** trong Kho ứng dụng hoặc mở lại GConnect.
+
+
+## v2.3.1 - Tải ứng dụng theo % và cài từ file đã tải
+
+Kho ứng dụng đổi sang luồng:
+
+1. Bấm **Tải về**.
+2. GConnect tải file vào `apks/downloads/`.
+3. Thẻ ứng dụng hiển thị phần trăm tải theo thời gian thực khi máy chủ cung cấp Content-Length.
+4. Tải xong, nút tự đổi thành **Cài đặt**.
+5. Cài bằng file đã lưu trong `apks/downloads/`.
+6. Nếu ADB trả thành công, GConnect tự xóa file APK/XAPK đã tải.
+7. Nếu cài lỗi, file được giữ lại để bấm Cài đặt lần nữa, không phải tải lại.
+
+Cả bản User và Publisher đều dùng cùng cơ chế này.
+
+## v2.3.4 - Cài XAPK ổn định hơn, sửa File Manager, chặn truy cập lạ
+
+### Cài APK / XAPK / APKS
+- Nhận dạng gói theo nội dung file, không theo đuôi: XAPK bị đổi tên `.apk` vẫn cài đúng.
+- Tự chọn bản split đúng CPU của xe (`ro.product.cpu.abilist`), bỏ thư mục `standalones/` của bundletool.
+- Lỗi `install-multiple` thì tự thử lại bằng phiên `pm install-create/write/commit`; APK đơn thì thử lại với `--no-streaming`.
+- Mã lỗi `INSTALL_FAILED_*` được giải thích bằng tiếng Việt kèm cách xử lý.
+- Tùy chọn **Cho phép hạ phiên bản** (`-d`) và **Cấp sẵn mọi quyền** (`-g`); luôn kèm `-r -t`.
+- Kéo thả file vào khu cài đặt; không cho cài hai gói cùng lúc.
+- File tải lên được ghi thẳng xuống đĩa (XAPK vài GB không còn chiếm RAM); OBB được chép vào `/sdcard/Android/obb`.
+
+### Sửa lỗi
+- File Manager: mọi mục bị dính vào một dòng (script in ra chữ `\n` thay vì xuống dòng) và lệnh shell chỉ nhận từ đầu tiên. Lệnh shell giờ được gửi nguyên văn trong một tham số, đường dẫn luôn được quote.
+- ADB Terminal, tạo/xóa thư mục, nhập chữ hoạt động đúng với lệnh có dấu cách.
+- Kết nối/ghép đôi Wi-Fi báo lỗi thật (kèm gợi ý bấm "Cho phép gỡ lỗi" trên xe) thay vì luôn báo thành công.
+- Tự bỏ thiết bị đã rút, tự chọn khi chỉ có một thiết bị; bỏ dòng "adb server version ... killing" khỏi danh sách thiết bị.
+- File Manager báo lỗi khi mất kết nối thay vì hiện "Thư mục trống".
+- Thông tin thiết bị lấy trong một lần gọi ADB (nhanh hơn khi qua Wi-Fi), thêm dòng CPU ABI.
+- Mở GConnect lần hai chỉ mở lại trình duyệt, không đụng tới bản đang chạy; file tạm cũ được dọn khi khởi động.
+
+### Bảo mật
+- Chỉ nhận request từ `127.0.0.1:8341` / `localhost:8341` (chặn DNS rebinding và trang web lạ gọi API).
+- Mọi thao tác thay đổi chỉ nhận POST; so sánh mật khẩu Admin theo thời gian hằng.
+
+### Giao diện
+- Không còn phụ thuộc CDN Tailwind: CSS nằm sẵn trong `public/app.css`, chạy được khi không có mạng.
+- Bỏ dữ liệu mẫu giả (IP, log kết nối, FPS) trên trang Tổng quan; thông báo lỗi hiển thị lâu hơn.
+- Nhãn phiên bản trên giao diện lấy theo phiên bản của bản build.
+
+Sửa giao diện xong thì tạo lại CSS:
+
+```
+npx tailwindcss@3.4.17 -i tailwind.in.css -o public/app.css --content public/index.html,public/access-lock.js --minify
 ```

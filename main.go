@@ -28,9 +28,13 @@ import (
 )
 
 const (
-	appVersion = "2.3.0"
 	listenAddr = "127.0.0.1:8341"
 	baseURL    = "http://127.0.0.1:8341"
+)
+
+var (
+	edition    = "customer"
+	appVersion = "2.3.4"
 )
 
 var (
@@ -44,6 +48,8 @@ var (
 	adminTokens      = map[string]time.Time{}
 	tokenMu          sync.Mutex
 	cleanupOnce      sync.Once
+	libraryJobsMu    sync.Mutex
+	libraryJobs      = map[string]libraryDownloadJob{}
 	ipRE             = regexp.MustCompile(`^[0-9a-fA-F:.%-]+$`)
 	pkgRE            = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
 	pairCodeRE       = regexp.MustCompile(`^[0-9]{6}$`)
@@ -75,6 +81,18 @@ type fileItem struct {
 	Path string `json:"path"`
 	Dir  bool   `json:"dir"`
 	Size int64  `json:"size"`
+}
+
+type libraryDownloadJob struct {
+	ID       string    `json:"id"`
+	State    string    `json:"state"`
+	FileName string    `json:"fileName,omitempty"`
+	Path     string    `json:"-"`
+	Bytes    int64     `json:"bytes"`
+	Total    int64     `json:"total"`
+	Percent  int       `json:"percent"`
+	Error    string    `json:"error,omitempty"`
+	Updated  time.Time `json:"-"`
 }
 
 func main() {
@@ -110,26 +128,26 @@ func main() {
 	}
 	scrcpyExecutable = filepath.Join(exeDir, "scrcpy", scrcpyName)
 	ensureDirs()
-	setConsoleTitle("GConnect - ADB Manager")
+	setConsoleTitle("GConnect - ADB Manager - " + strings.ToUpper(edition))
 	installConsoleCloseHandler(cleanupExternalProcesses)
 	defer cleanupExternalProcesses()
 
 	fmt.Println("[*] Dang khoi dong ADB server...")
 	adbCtx, adbCancel := context.WithTimeout(context.Background(), 10*time.Second)
-	adbStartOut, adbStartErr := runADBNoDevice(adbCtx, "start-server")
+	adbOut, adbErr := runADBNoDevice(adbCtx, "start-server")
 	adbCancel()
-	if adbStartErr != nil {
-		fmt.Printf("[-] Khong khoi dong duoc ADB: %v\n", adbStartErr)
+	if adbErr != nil {
+		fmt.Printf("[-] Loi khoi dong ADB: %v\n", adbErr)
 	} else {
-		if strings.TrimSpace(adbStartOut) != "" {
-			fmt.Printf("[ADB] %s\n", strings.TrimSpace(adbStartOut))
+		if strings.TrimSpace(adbOut) != "" {
+			fmt.Printf("[ADB] %s\n", strings.TrimSpace(adbOut))
 		}
 		fmt.Println("[+] ADB server da san sang.")
 	}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/health", func(w http.ResponseWriter, r *http.Request) {
-		jsonOK(w, map[string]any{"version": appVersion, "addr": listenAddr, "scrcpy": scrcpyAvailable()})
+		jsonOK(w, map[string]any{"version": appVersion, "edition": edition, "addr": listenAddr, "scrcpy": scrcpyAvailable()})
 	})
 	mux.HandleFunc("/api/check", handleCheck)
 	mux.HandleFunc("/api/devices", handleDevices)
@@ -165,8 +183,14 @@ func main() {
 	mux.HandleFunc("/api/library/remote", handleRemoteLibrary)
 	mux.HandleFunc("/api/library/download", handleRemoteDownload)
 	mux.HandleFunc("/api/library/install", postOnly(handleRemoteInstall))
-	mux.HandleFunc("/api/admin/login", postOnly(handleAdminLogin))
-	mux.HandleFunc("/api/admin/apps", handleAdminApps)
+	mux.HandleFunc("/api/library/cache/start", postOnly(handleLibraryCacheStart))
+	mux.HandleFunc("/api/library/cache/status", handleLibraryCacheStatus)
+	mux.HandleFunc("/api/library/cache/install", postOnly(handleLibraryCacheInstall))
+	if edition == "publisher" {
+		mux.HandleFunc("/api/admin/login", postOnly(handleAdminLogin))
+		mux.HandleFunc("/api/admin/apps", handleAdminApps)
+		mux.HandleFunc("/api/admin/apps/export", handleAdminAppsExport)
+	}
 	mux.HandleFunc("/api/app/exit", postOnly(handleAppExit))
 
 	publicDir := filepath.Join(exeDir, "public")
@@ -176,7 +200,7 @@ func main() {
 	if os.Getenv("GCONNECT_NO_BROWSER") != "1" {
 		go func() { time.Sleep(500 * time.Millisecond); _ = openBrowser(baseURL) }()
 	}
-	fmt.Printf("[+] GConnect - ADB Manager dang chay tai %s\n", baseURL)
+	fmt.Printf("[+] GConnect %s (%s) dang chay tai %s\n", appVersion, strings.ToUpper(edition), baseURL)
 	fmt.Println("[+] Dong cua so nay hoac bam \"Thoat GConnect\" tren web de thoat.")
 	if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		log.Fatal(err)
@@ -193,13 +217,16 @@ func executableDir() (string, error) {
 func ensureDirs() {
 	// Chỉ gọi sau khi đã giữ được cổng 8341 (không có bản GConnect nào khác đang chạy):
 	// dọn file tạm còn sót (XAPK vài GB) nếu lần trước GConnect bị tắt giữa chừng.
+	// apks/downloads (cache Kho ứng dụng) được giữ nguyên.
 	_ = os.RemoveAll(filepath.Join(exeDir, "temp"))
-	for _, d := range []string{"public", "config", "apks", "uploads", "temp"} {
+	for _, d := range []string{"public", "config", "apks", filepath.Join("apks", "downloads"), "uploads", "temp"} {
 		_ = os.MkdirAll(filepath.Join(exeDir, d), 0755)
 	}
-	s := filepath.Join(exeDir, "config", "settings.json")
-	if _, e := os.Stat(s); os.IsNotExist(e) {
-		_ = os.WriteFile(s, []byte("{\n  \"adminPassword\": \"admin123\"\n}\n"), 0644)
+	if edition == "publisher" {
+		s := filepath.Join(exeDir, "config", "settings.json")
+		if _, e := os.Stat(s); os.IsNotExist(e) {
+			_ = os.WriteFile(s, []byte("{\n  \"adminPassword\": \"admin123\"\n}\n"), 0644)
+		}
 	}
 	a := filepath.Join(exeDir, "config", "apps.json")
 	if _, e := os.Stat(a); os.IsNotExist(e) {
@@ -209,13 +236,13 @@ func ensureDirs() {
 func securityHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
-		if strings.HasPrefix(r.URL.Path, "/api/") {
+		w.Header().Set("X-Frame-Options", "DENY")
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		if strings.HasPrefix(r.URL.Path, "/api/") || r.URL.Path == "/" || strings.HasSuffix(strings.ToLower(r.URL.Path), ".html") {
 			w.Header().Set("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")
 			w.Header().Set("Pragma", "no-cache")
 			w.Header().Set("Expires", "0")
 		}
-		w.Header().Set("X-Frame-Options", "DENY")
-		w.Header().Set("Referrer-Policy", "no-referrer")
 		if r.Method == http.MethodOptions {
 			w.WriteHeader(http.StatusNoContent)
 			return
@@ -453,8 +480,8 @@ func handleConnect(w http.ResponseWriter, r *http.Request) {
 
 // shell chạy một lệnh shell trên thiết bị. adb client nối các tham số sau "shell"
 // bằng dấu cách mà KHÔNG escape, nên lệnh phải được gửi nguyên văn trong MỘT tham số.
-// (Bản cũ gửi "sh" "-c" cmd làm sh trên xe chỉ nhận từ đầu tiên của lệnh → File Manager,
-// ADB Terminal và xoá/tạo thư mục chạy sai.)
+// (Bản cũ gửi "sh" "-c" cmd làm sh trên xe chỉ nhận từ đầu tiên của lệnh → File Manager
+// liệt kê nhầm thư mục gốc "/", ADB Terminal và xóa/tạo thư mục chạy sai.)
 func shell(ctx context.Context, command string) (string, error) {
 	return runADB(ctx, "shell", command)
 }
@@ -618,19 +645,61 @@ func allowedSD(p string) bool {
 	return p == "/sdcard" || strings.HasPrefix(p, "/sdcard/") || p == "/storage/emulated/0" || strings.HasPrefix(p, "/storage/emulated/0/")
 }
 func shQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", "'\\''") + "'" }
-func handleFiles(w http.ResponseWriter, r *http.Request) {
-	dir := r.URL.Query().Get("path")
-	if dir == "" {
-		dir = "/sdcard/Download"
+func chooseBrowseDir(requested string, exists func(string) bool) (string, error) {
+	requested = filepath.ToSlash(strings.TrimSpace(requested))
+	if requested == "" {
+		requested = "/sdcard/Download"
 	}
-	if !allowedSD(dir) {
+	candidates := []string{requested, "/sdcard", "/storage/emulated/0"}
+	seen := map[string]bool{}
+	for _, dir := range candidates {
+		dir = strings.TrimRight(filepath.ToSlash(strings.TrimSpace(dir)), "/")
+		if dir == "" || seen[dir] || !allowedSD(dir) {
+			continue
+		}
+		seen[dir] = true
+		if exists(dir) {
+			return dir, nil
+		}
+	}
+	return "", errors.New("không tìm thấy bộ nhớ dùng chung /sdcard trên thiết bị")
+}
+
+func remoteDirExists(ctx context.Context, dir string) bool {
+	// Đường dẫn phải được quote: adb không escape tham số, "/sdcard/$(...)" sẽ chạy lệnh trên xe.
+	probe := strings.TrimRight(dir, "/") + "/."
+	_, err := shell(ctx, "ls -d "+shQuote(probe))
+	return err == nil
+}
+
+// buildFileListScript: mỗi mục một dòng "D|tên|0" hoặc "F|tên|kích thước".
+// Dùng \n (một dấu \): bản cũ dùng \\n nên printf in ra chữ "\n" và mọi mục dính vào một dòng.
+func buildFileListScript(dir string) string {
+	return fmt.Sprintf(`d=%s; for f in "$d"/* "$d"/.[!.]*; do [ -e "$f" ] || continue; n=${f##*/}; if [ -d "$f" ]; then printf 'D|%%s|0\n' "$n"; else s=$(wc -c < "$f" 2>/dev/null); printf 'F|%%s|%%s\n' "$n" "$s"; fi; done`, shQuote(dir))
+}
+
+func handleFiles(w http.ResponseWriter, r *http.Request) {
+	requested := r.URL.Query().Get("path")
+	if requested == "" {
+		requested = "/sdcard/Download"
+	}
+	if !allowedSD(requested) {
 		jsonErr(w, 400, errors.New("chỉ cho phép duyệt /sdcard"))
 		return
 	}
-	script := fmt.Sprintf(`d=%s; [ -d "$d" ] || exit 2; for f in "$d"/* "$d"/.[!.]*; do [ -e "$f" ] || continue; n=${f##*/}; if [ -d "$f" ]; then printf 'D|%%s|0\n' "$n"; else s=$(wc -c < "$f" 2>/dev/null); printf 'F|%%s|%%s\n' "$n" "$s"; fi; done`, shQuote(dir))
+
 	ctx, c := ctx20(r)
 	defer c()
-	out, err := shell(ctx, script)
+
+	dir, err := chooseBrowseDir(requested, func(candidate string) bool {
+		return remoteDirExists(ctx, candidate)
+	})
+	if err != nil {
+		jsonErr(w, 500, err)
+		return
+	}
+
+	out, err := shell(ctx, buildFileListScript(dir))
 	items := []fileItem{}
 	for _, l := range strings.Split(out, "\n") {
 		p := strings.SplitN(l, "|", 3)
@@ -638,19 +707,21 @@ func handleFiles(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		sz, _ := strconv.ParseInt(strings.TrimSpace(p[2]), 10, 64)
-		items = append(items, fileItem{Name: p[1], Path: strings.TrimRight(dir, "/") + "/" + p[1], Dir: p[0] == "D", Size: sz})
+		items = append(items, fileItem{
+			Name: p[1],
+			Path: strings.TrimRight(dir, "/") + "/" + p[1],
+			Dir:  p[0] == "D",
+			Size: sz,
+		})
 	}
-	// Lỗi adb (mất kết nối, thư mục không tồn tại...) mà không đọc được mục nào → báo lỗi thật.
+	// Lỗi adb (mất kết nối...) mà không đọc được mục nào → báo lỗi thật thay vì "thư mục trống".
 	if err != nil && len(items) == 0 {
-		if strings.TrimSpace(out) == "" {
-			jsonErr(w, 500, errors.New("không mở được thư mục "+dir))
-		} else {
-			jsonErr(w, 500, err)
-		}
+		jsonErr(w, 500, fmt.Errorf("không thể đọc thư mục %s: %w", dir, err))
 		return
 	}
 	jsonOK(w, map[string]any{"path": dir, "items": items})
 }
+
 func handleFileUpload(w http.ResponseWriter, r *http.Request) {
 	tmp, name, fields, err := receiveUpload(r, "file", "upload")
 	if err != nil {
@@ -1143,7 +1214,7 @@ func handleInstallUpload(w http.ResponseWriter, r *http.Request) {
 	}
 	defer os.Remove(tmp)
 	opt := installOptions{Downgrade: formBool(fields["downgrade"]), Grant: formBool(fields["grant"])}
-	msg, err := installPackage(r.Context(), tmp, opt)
+	msg, err := installPackageOpts(r.Context(), tmp, opt)
 	if err != nil {
 		jsonErr(w, 500, err)
 		return
@@ -1180,11 +1251,6 @@ func handleInstallLocalLibrary(w http.ResponseWriter, r *http.Request) {
 		jsonErr(w, 400, err)
 		return
 	}
-	if !installMu.TryLock() {
-		jsonErr(w, 409, errInstallBusy)
-		return
-	}
-	defer installMu.Unlock()
 	folder := q.Folder
 	if folder == "Thư mục gốc" {
 		folder = ""
@@ -1197,7 +1263,12 @@ func handleInstallLocalLibrary(w http.ResponseWriter, r *http.Request) {
 		jsonErr(w, 400, errors.New("đường dẫn không hợp lệ"))
 		return
 	}
-	msg, err := installPackage(r.Context(), p, installOptions{Downgrade: q.Downgrade, Grant: q.Grant})
+	if !installMu.TryLock() {
+		jsonErr(w, 409, errInstallBusy)
+		return
+	}
+	defer installMu.Unlock()
+	msg, err := installPackageOpts(r.Context(), p, installOptions{Downgrade: q.Downgrade, Grant: q.Grant})
 	if err != nil {
 		jsonErr(w, 500, err)
 		return
@@ -1251,6 +1322,319 @@ func handleRemoteLibrary(w http.ResponseWriter, r *http.Request) {
 	}
 	jsonOK(w, publicApps(a))
 }
+func libraryDownloadDir() string {
+	return filepath.Join(exeDir, "apks", "downloads")
+}
+
+func libraryCachePrefix(id string) string {
+	id = safeFileName(id)
+	if id == "" || id == "file" {
+		id = "app"
+	}
+	return id + "__"
+}
+
+func findCachedPackage(id string) (string, string, int64, bool) {
+	dir := libraryDownloadDir()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return "", "", 0, false
+	}
+	prefix := libraryCachePrefix(id)
+	for _, e := range entries {
+		if e.IsDir() || strings.HasSuffix(e.Name(), ".part") || !strings.HasPrefix(e.Name(), prefix) {
+			continue
+		}
+		p := filepath.Join(dir, e.Name())
+		st, err := e.Info()
+		if err != nil {
+			continue
+		}
+		name := strings.TrimPrefix(e.Name(), prefix)
+		return p, name, st.Size(), true
+	}
+	return "", "", 0, false
+}
+
+func clearCachedPackages(id string) {
+	dir := libraryDownloadDir()
+	entries, _ := os.ReadDir(dir)
+	prefix := libraryCachePrefix(id)
+	for _, e := range entries {
+		if !e.IsDir() && strings.HasPrefix(e.Name(), prefix) {
+			_ = os.Remove(filepath.Join(dir, e.Name()))
+		}
+	}
+}
+
+func libraryJobSnapshot(id string) libraryDownloadJob {
+	libraryJobsMu.Lock()
+	defer libraryJobsMu.Unlock()
+	if j, ok := libraryJobs[id]; ok {
+		return j
+	}
+	if p, name, size, ok := findCachedPackage(id); ok {
+		return libraryDownloadJob{ID: id, State: "ready", FileName: name, Path: p, Bytes: size, Total: size, Percent: 100}
+	}
+	return libraryDownloadJob{ID: id, State: "idle"}
+}
+
+func setLibraryJob(id string, fn func(*libraryDownloadJob)) libraryDownloadJob {
+	libraryJobsMu.Lock()
+	defer libraryJobsMu.Unlock()
+	j := libraryJobs[id]
+	j.ID = id
+	fn(&j)
+	j.Updated = time.Now()
+	libraryJobs[id] = j
+	return j
+}
+
+func remoteDownloadName(resp *http.Response, rawURL string) string {
+	if cd := resp.Header.Get("Content-Disposition"); cd != "" {
+		if _, params, err := mime.ParseMediaType(cd); err == nil {
+			if n := safeFileName(params["filename"]); n != "" && n != "file" {
+				return n
+			}
+		}
+	}
+	u, _ := url.Parse(rawURL)
+	name := safeFileName(filepath.Base(u.Path))
+	if name == "" || name == "." || name == "file" || !strings.Contains(name, ".") {
+		name = "download.apk"
+	}
+	return name
+}
+
+func downloadAppToCache(ctx context.Context, app appItem) (libraryDownloadJob, error) {
+	if strings.TrimSpace(app.URL) == "" {
+		return libraryDownloadJob{}, errors.New("ứng dụng chưa có link tải")
+	}
+	u, err := url.Parse(app.URL)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
+		return libraryDownloadJob{}, errors.New("URL không hợp lệ")
+	}
+
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, app.URL, nil)
+	req.Header.Set("User-Agent", "GConnect/"+appVersion)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return libraryDownloadJob{}, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return libraryDownloadJob{}, fmt.Errorf("tải file lỗi HTTP %d", resp.StatusCode)
+	}
+
+	name := remoteDownloadName(resp, app.URL)
+	dir := libraryDownloadDir()
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		return libraryDownloadJob{}, err
+	}
+	clearCachedPackages(app.ID)
+	finalPath := filepath.Join(dir, libraryCachePrefix(app.ID)+name)
+	partPath := finalPath + ".part"
+	f, err := os.Create(partPath)
+	if err != nil {
+		return libraryDownloadJob{}, err
+	}
+
+	total := resp.ContentLength
+	setLibraryJob(app.ID, func(j *libraryDownloadJob) {
+		j.State = "downloading"
+		j.FileName = name
+		j.Path = partPath
+		j.Bytes = 0
+		j.Total = total
+		j.Percent = 0
+		j.Error = ""
+	})
+
+	buf := make([]byte, 256*1024)
+	var done int64
+	for {
+		n, readErr := resp.Body.Read(buf)
+		if n > 0 {
+			if _, err = f.Write(buf[:n]); err != nil {
+				readErr = err
+			}
+			done += int64(n)
+			pct := 0
+			if total > 0 {
+				pct = int(done * 100 / total)
+				if pct > 99 {
+					pct = 99
+				}
+			}
+			setLibraryJob(app.ID, func(j *libraryDownloadJob) {
+				j.State = "downloading"
+				j.FileName = name
+				j.Bytes = done
+				j.Total = total
+				j.Percent = pct
+			})
+		}
+		if readErr != nil {
+			if errors.Is(readErr, io.EOF) {
+				break
+			}
+			_ = f.Close()
+			_ = os.Remove(partPath)
+			return libraryDownloadJob{}, readErr
+		}
+	}
+	if err := f.Close(); err != nil {
+		_ = os.Remove(partPath)
+		return libraryDownloadJob{}, err
+	}
+	if err := os.Rename(partPath, finalPath); err != nil {
+		_ = os.Remove(partPath)
+		return libraryDownloadJob{}, err
+	}
+	st, _ := os.Stat(finalPath)
+	size := done
+	if st != nil {
+		size = st.Size()
+	}
+	job := setLibraryJob(app.ID, func(j *libraryDownloadJob) {
+		j.State = "ready"
+		j.FileName = name
+		j.Path = finalPath
+		j.Bytes = size
+		j.Total = size
+		j.Percent = 100
+		j.Error = ""
+	})
+	return job, nil
+}
+
+func handleLibraryCacheStart(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		jsonErr(w, 405, errors.New("POST only"))
+		return
+	}
+	var q struct {
+		ID string `json:"id"`
+	}
+	if err := decodeJSON(r, &q); err != nil {
+		jsonErr(w, 400, err)
+		return
+	}
+	app, err := findApp(q.ID)
+	if err != nil {
+		jsonErr(w, 404, err)
+		return
+	}
+	if app.URL == "" {
+		jsonErr(w, 400, errors.New("ứng dụng chưa có link tải"))
+		return
+	}
+	cur := libraryJobSnapshot(app.ID)
+	if cur.State == "downloading" || cur.State == "ready" || cur.State == "installing" {
+		jsonOK(w, cur)
+		return
+	}
+	setLibraryJob(app.ID, func(j *libraryDownloadJob) {
+		j.State = "downloading"
+		j.Bytes = 0
+		j.Total = 0
+		j.Percent = 0
+		j.Error = ""
+	})
+	go func(a appItem) {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
+		defer cancel()
+		if _, err := downloadAppToCache(ctx, a); err != nil {
+			setLibraryJob(a.ID, func(j *libraryDownloadJob) {
+				j.State = "error"
+				j.Error = err.Error()
+				j.Percent = 0
+			})
+		}
+	}(app)
+	jsonOK(w, libraryJobSnapshot(app.ID))
+}
+
+func handleLibraryCacheStatus(w http.ResponseWriter, r *http.Request) {
+	id := strings.TrimSpace(r.URL.Query().Get("id"))
+	if id == "" {
+		jsonErr(w, 400, errors.New("thiếu id ứng dụng"))
+		return
+	}
+	jsonOK(w, libraryJobSnapshot(id))
+}
+
+func installCachedLibraryPackage(ctx context.Context, id string, installer func(context.Context, string, string) (string, error)) (string, bool, error) {
+	path, name, _, ok := findCachedPackage(id)
+	if !ok {
+		return "", false, errors.New("chưa tải file ứng dụng")
+	}
+	setLibraryJob(id, func(j *libraryDownloadJob) {
+		j.State = "installing"
+		j.FileName = name
+		j.Path = path
+		j.Percent = 100
+		j.Error = ""
+	})
+
+	msg, err := installer(ctx, path, name)
+	if err != nil {
+		setLibraryJob(id, func(j *libraryDownloadJob) {
+			j.State = "ready"
+			j.Error = err.Error()
+		})
+		return msg, false, err
+	}
+
+	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+		setLibraryJob(id, func(j *libraryDownloadJob) {
+			j.State = "ready"
+			j.Error = "cài thành công nhưng xóa file tải lỗi: " + err.Error()
+		})
+		return msg, false, fmt.Errorf("cài thành công nhưng xóa file tải lỗi: %w", err)
+	}
+
+	setLibraryJob(id, func(j *libraryDownloadJob) {
+		j.State = "idle"
+		j.FileName = ""
+		j.Path = ""
+		j.Bytes = 0
+		j.Total = 0
+		j.Percent = 0
+		j.Error = ""
+	})
+	return msg, true, nil
+}
+
+func handleLibraryCacheInstall(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		jsonErr(w, 405, errors.New("POST only"))
+		return
+	}
+	var q struct {
+		ID        string `json:"id"`
+		Downgrade bool   `json:"downgrade"`
+		Grant     bool   `json:"grant"`
+	}
+	if err := decodeJSON(r, &q); err != nil {
+		jsonErr(w, 400, err)
+		return
+	}
+	if !installMu.TryLock() {
+		jsonErr(w, 409, errInstallBusy)
+		return
+	}
+	defer installMu.Unlock()
+	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Minute)
+	defer cancel()
+	msg, deleted, err := installCachedLibraryPackage(ctx, q.ID, installerWith(installOptions{Downgrade: q.Downgrade, Grant: q.Grant}))
+	if err != nil {
+		jsonErr(w, 500, err)
+		return
+	}
+	jsonWrite(w, 200, apiResponse{Success: true, Message: msg, Data: map[string]any{"deleted": deleted}})
+}
+
 func handleRemoteDownload(w http.ResponseWriter, r *http.Request) {
 	a, err := findApp(r.URL.Query().Get("id"))
 	if err != nil {
@@ -1303,7 +1687,7 @@ func handleRemoteInstall(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer os.RemoveAll(tmp)
-	msg, err := installPackage(r.Context(), tmp, installOptions{Downgrade: q.Downgrade, Grant: q.Grant})
+	msg, err := installPackageOpts(r.Context(), tmp, installOptions{Downgrade: q.Downgrade, Grant: q.Grant})
 	if err != nil {
 		jsonErr(w, 500, err)
 		return
@@ -1322,6 +1706,10 @@ func loadSettings() (settings, error) {
 }
 func newToken() string { b := make([]byte, 24); _, _ = rand.Read(b); return hex.EncodeToString(b) }
 func handleAdminLogin(w http.ResponseWriter, r *http.Request) {
+	if edition != "publisher" {
+		http.NotFound(w, r)
+		return
+	}
 	var q struct {
 		Password string `json:"password"`
 	}
@@ -1358,7 +1746,26 @@ func isAdmin(r *http.Request) bool {
 	}
 	return true
 }
+func handleAdminAppsExport(w http.ResponseWriter, r *http.Request) {
+	if edition != "publisher" {
+		http.NotFound(w, r)
+		return
+	}
+	if !isAdmin(r) {
+		jsonErr(w, 401, errors.New("chưa đăng nhập admin"))
+		return
+	}
+	p := appsPath()
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Content-Disposition", `attachment; filename="apps.json"`)
+	http.ServeFile(w, r, p)
+}
+
 func handleAdminApps(w http.ResponseWriter, r *http.Request) {
+	if edition != "publisher" {
+		http.NotFound(w, r)
+		return
+	}
 	if !isAdmin(r) {
 		jsonErr(w, 401, errors.New("chưa đăng nhập admin"))
 		return
@@ -1441,7 +1848,6 @@ func cleanupExternalProcesses() {
 	cleanupOnce.Do(func() {
 		fmt.Println("[*] Dang dong scrcpy va ADB...")
 
-		// Dung scrcpy do GConnect mo.
 		scrcpyMu.Lock()
 		cmd := scrcpyCmd
 		if cmd != nil && cmd.Process != nil && cmd.ProcessState == nil {
@@ -1450,18 +1856,11 @@ func cleanupExternalProcesses() {
 		scrcpyCmd = nil
 		scrcpyMu.Unlock()
 
-		// Yeu cau ADB server dung dung cach truoc.
-		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		_, _ = runADBNoDevice(ctx, "kill-server")
 		cancel()
 
-		// Neu adb.exe van con sot lai, chi dung cac adb.exe nam trong bo GConnect.
-		forceKillBundledADB([]string{
-			adbExecutable,
-			filepath.Join(exeDir, "scrcpy", "adb.exe"),
-		})
-
-		fmt.Println("[+] Da dong ADB va cac tien trinh phu cua GConnect.")
+		fmt.Println("[+] Da dong ADB.")
 	})
 }
 

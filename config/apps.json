@@ -1,10 +1,82 @@
 [
   {
-    "id": "geelyvoice",
-    "name": "GeelyVoice",
+    "id": "gsplit-geely",
+    "name": "GSplit Geely",
+    "category": "Geely",
+    "source": "GitHub appapk",
+    "url": "https://raw.githubusercontent.com/meomeo2099/appapk/main/apks/2.0.5.20500.GSplit-geely.apk",
+    "note": "GSplit dành cho hệ thống Geely."
+  },
+  {
+    "id": "aurora-store-4-7-4",
+    "name": "Aurora Store 4.7.4",
+    "category": "Kho ứng dụng",
+    "source": "GitHub appapk",
+    "url": "https://raw.githubusercontent.com/meomeo2099/appapk/main/apks/Aurora%20Store%204.7.4.apk",
+    "note": "Aurora Store phiên bản 4.7.4."
+  },
+  {
+    "id": "centralexauto-geely",
+    "name": "CentralEXAuto Geely",
+    "category": "Geely",
+    "source": "GitHub appapk",
+    "url": "https://raw.githubusercontent.com/meomeo2099/appapk/main/apks/CentralEXAuto-geely-platform-signed.apk",
+    "note": "Bản CentralEXAuto ký platform cho Geely."
+  },
+  {
+    "id": "adbtv-v1-12",
+    "name": "ADB TV v1.12",
+    "category": "Công cụ",
+    "source": "GitHub appapk",
+    "url": "https://raw.githubusercontent.com/meomeo2099/appapk/main/apks/adbtv-v1.12.apk",
+    "note": "ADB TV phiên bản 1.12."
+  },
+  {
+    "id": "sunray-latest",
+    "name": "Sunray",
     "category": "Tiện ích",
+    "source": "GitHub appapk",
+    "url": "https://raw.githubusercontent.com/meomeo2099/appapk/main/apks/sunray-latest.apk",
+    "note": "Bản Sunray mới nhất trong kho appapk."
+  },
+  {
+    "id": "google-chrome",
+    "name": "Google Chrome",
+    "category": "Trình duyệt",
     "source": "GitHub Releases",
-    "url": "",
-    "note": "Admin có thể thêm link tải trực tiếp trong chế độ Admin."
+    "url": "https://github.com/meomeo2099/appapk/releases/download/apk-files/google-chrome.apk",
+    "note": "Google Chrome từ release APK Downloads."
+  },
+  {
+    "id": "google-files",
+    "name": "Google Files",
+    "category": "Quản lý tệp",
+    "source": "GitHub Releases",
+    "url": "https://github.com/meomeo2099/appapk/releases/download/apk-files/google-files.apk",
+    "note": "Google Files từ release APK Downloads."
+  },
+  {
+    "id": "microg-vanced",
+    "name": "MicroG Vanced",
+    "category": "YouTube",
+    "source": "GitHub Releases",
+    "url": "https://github.com/meomeo2099/appapk/releases/download/apk-files/Microg.Vanced.apk",
+    "note": "MicroG dùng kèm YouTube Vanced."
+  },
+  {
+    "id": "youtube-goc",
+    "name": "YouTube gốc",
+    "category": "YouTube",
+    "source": "GitHub Releases",
+    "url": "https://github.com/meomeo2099/appapk/releases/download/apk-files/Youtube-goc.apk",
+    "note": "YouTube bản gốc từ release APK Downloads."
+  },
+  {
+    "id": "youtube-vanced",
+    "name": "YouTube Vanced",
+    "category": "YouTube",
+    "source": "GitHub Releases",
+    "url": "https://github.com/meomeo2099/appapk/releases/download/apk-files/Youtube.Vanced.apk",
+    "note": "YouTube Vanced từ release APK Downloads."
   }
 ]
