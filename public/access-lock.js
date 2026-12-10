@@ -7,8 +7,8 @@
   let publisherButtonAdded = false;
 
   function sessionMinutes() {
-    const n = Number(CFG.sessionMinutes || 15);
-    return Number.isFinite(n) && n > 0 ? n : 15;
+    const n = Number(CFG.sessionMinutes || 60);
+    return Number.isFinite(n) && n > 0 ? n : 60;
   }
 
   async function sha256(text) {
@@ -124,7 +124,7 @@
         <label>Mật khẩu mới</label>
         <input id="gconnectNewAccessPassword" type="password" placeholder="Nhập mật khẩu mới" />
         <label>Thời gian tự khóa</label>
-        <select id="gconnectNewSessionMinutes"><option value="10">10 phút</option><option value="15" selected>15 phút</option></select>
+        <select id="gconnectNewSessionMinutes"><option value="15">15 phút</option><option value="30">30 phút</option><option value="60" selected>60 phút</option><option value="120">120 phút</option></select>
         <div id="gconnectMakerError" style="min-height:20px;color:#dc2626;font-size:12px;margin-bottom:8px"></div>
         <div class="gc-maker-actions"><button class="gc-secondary" id="gconnectMakerClose">Đóng</button><button class="gc-primary" id="gconnectMakerExport">⬇ Xuất access.json</button></div>
       </div>`;
@@ -211,9 +211,11 @@
   async function addPublisherToolIfNeeded() {
     if (publisherButtonAdded) return;
     try {
-      const r = await fetch('/api/health?_='+Date.now(), {cache:'no-store'});
-      const d = await r.json();
-      if ((d?.data?.edition || '').toLowerCase() !== 'publisher') return;
+      if (String(window.GCONNECT_EDITION || '').toLowerCase() !== 'publisher') {
+        const r = await fetch('/api/health?_='+Date.now(), {cache:'no-store'});
+        const d = await r.json();
+        if ((d?.data?.edition || '').toLowerCase() !== 'publisher') return;
+      }
       const badge = document.getElementById('gconnectLockBadge');
       const btn = document.createElement('button');
       btn.id = 'gconnectPublisherPasswordBtn';
@@ -226,7 +228,7 @@
 
   async function exportAccessConfig() {
     const password = document.getElementById('gconnectNewAccessPassword').value;
-    const minutes = Number(document.getElementById('gconnectNewSessionMinutes').value || 15);
+    const minutes = Number(document.getElementById('gconnectNewSessionMinutes').value || 60);
     const err = document.getElementById('gconnectMakerError');
     if (password.length < 4) { err.textContent='Mật khẩu nên có ít nhất 4 ký tự.'; return; }
     err.textContent='';
@@ -249,7 +251,20 @@
     document.getElementById('gconnectNewAccessPassword').value='';
   }
 
+  // Bản PUBLISHER (chủ phát hành) không khóa màn hình: chỉ hiện nút tạo mật khẩu cho bản USER.
+  function showPublisherTools() {
+    ensureUI();
+    const badge = document.getElementById('gconnectLockBadge');
+    const countdown = document.getElementById('gconnectAccessCountdown');
+    if (countdown && countdown.parentElement) countdown.parentElement.style.display = 'none';
+    const lockBtn = document.getElementById('gconnectLockNow');
+    if (lockBtn) lockBtn.style.display = 'none';
+    badge.style.display = 'flex';
+    addPublisherToolIfNeeded();
+  }
+
   function init() {
+    if (String(window.GCONNECT_EDITION || '').toLowerCase() === 'publisher') { showPublisherTools(); return; }
     ensureUI();
     const until = getUntil();
     if (until > Date.now()) hideGate();

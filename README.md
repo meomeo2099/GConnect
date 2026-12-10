@@ -1,4 +1,4 @@
-# GConnect v2.3.4 Dual Edition
+# GConnect v2.3.5 Dual Edition
 
 GConnect là công cụ ADB dành cho màn hình Android trên xe Geely. Bản v2 sử dụng backend Go để có thể build thành `GConnect.exe` độc lập, không cần cài Node.js.
 
@@ -231,3 +231,19 @@ Sửa giao diện xong thì tạo lại CSS:
 ```
 npx tailwindcss@3.4.17 -i tailwind.in.css -o public/app.css --content public/index.html,public/access-lock.js --minify
 ```
+
+## v2.3.5 - Khóa truy cập 60 phút, bản Publisher không khóa
+
+- Bản **USER**: sau khi nhập mật khẩu dùng được **60 phút** (trước là 15 phút) rồi mới phải nhập lại.
+- Bản **PUBLISHER**: không còn màn hình nhập mật khẩu. Góc trên bên phải có nút **🔑 Tạo mật khẩu** để tạo mật khẩu cho bản USER.
+
+### Đổi mật khẩu mở khóa của bản USER
+
+Mật khẩu mặc định: `GConnect@2026`.
+
+1. Mở bản PUBLISHER, bấm **🔑 Tạo mật khẩu** ở góc trên bên phải.
+2. Nhập mật khẩu mới, chọn thời gian tự khóa (15 / 30 / 60 / 120 phút), bấm **Xuất access.json**.
+3. Chép file `access.json` vừa tải về đè lên `config/access.json` trong thư mục GConnect USER.
+4. Mở lại GConnect USER (hoặc tải lại trang) để áp dụng.
+
+File `access.json` chỉ chứa mã băm SHA-256 của mật khẩu, không chứa mật khẩu gốc.
