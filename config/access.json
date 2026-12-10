@@ -1,6 +1,6 @@
 {
   "passwordHash": "b301629b8ba648025b7cb59612c4b8df7838a81c526e8d9d8f00fe0e5d0faf0b",
-  "sessionMinutes": 15,
+  "sessionMinutes": 60,
   "bankName": "MBBank",
   "accountNo": "67777777778",
   "accountName": "TRAN HUU TAI",

@@ -34,7 +34,7 @@ const (
 
 var (
 	edition    = "customer"
-	appVersion = "2.3.4"
+	appVersion = "2.3.5"
 )
 
 var (

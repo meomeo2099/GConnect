@@ -35,7 +35,7 @@ func hashAccessPassword(password string) string {
 func defaultAccessUIConfig() accessUIConfig {
 	return accessUIConfig{
 		PasswordHash:   hashAccessPassword("GConnect@2026"),
-		SessionMinutes: 15,
+		SessionMinutes: 60,
 		BankName:       "MBBank",
 		AccountNo:      "67777777778",
 		AccountName:    "TRAN HUU TAI",
@@ -49,7 +49,7 @@ func normalizeAccessUIConfig(c accessUIConfig) accessUIConfig {
 		c.PasswordHash = d.PasswordHash
 	}
 	if c.SessionMinutes < 1 || c.SessionMinutes > 120 {
-		c.SessionMinutes = 15
+		c.SessionMinutes = 60
 	}
 	if strings.TrimSpace(c.BankName) == "" {
 		c.BankName = d.BankName
@@ -101,7 +101,9 @@ func prepareAccessUI() error {
 	if err != nil {
 		return err
 	}
-	js := "window.GCONNECT_ACCESS_CONFIG = " + string(cfgJSON) + ";\n"
+	// Bản PUBLISHER (chủ phát hành) không bị khóa màn hình; access-lock.js đọc biến này.
+	edJSON, _ := json.Marshal(edition)
+	js := "window.GCONNECT_ACCESS_CONFIG = " + string(cfgJSON) + ";\nwindow.GCONNECT_EDITION = " + string(edJSON) + ";\n"
 	if err := os.WriteFile(filepath.Join(publicDir, "access-config.js"), []byte(js), 0644); err != nil {
 		return err
 	}

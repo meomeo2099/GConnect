@@ -13,10 +13,10 @@ func TestDefaultAccessPasswordHash(t *testing.T) {
 	}
 }
 
-func TestNormalizeAccessConfigDefaultsTo15Minutes(t *testing.T) {
+func TestNormalizeAccessConfigDefaultsTo60Minutes(t *testing.T) {
 	c := normalizeAccessUIConfig(accessUIConfig{})
-	if c.SessionMinutes != 15 {
-		t.Fatalf("SessionMinutes=%d want=15", c.SessionMinutes)
+	if c.SessionMinutes != 60 {
+		t.Fatalf("SessionMinutes=%d want=60", c.SessionMinutes)
 	}
 	if c.BankName != "MBBank" || c.AccountNo != "67777777778" || c.AccountName != "TRAN HUU TAI" {
 		t.Fatalf("bank defaults sai: %+v", c)
